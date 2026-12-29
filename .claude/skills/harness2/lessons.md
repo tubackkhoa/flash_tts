@@ -42,7 +42,7 @@ Measures are on the 30 `dev` lines unless noted. Newest last.
   Pairs for the owner: `out/listen/size*`. A 2000-step run was stopped at the owner's request; they want to listen first, no
   more training or new recordings for now. B stays in the web build.
 - 2026-12-28, the owner listened to C (`big_m20`) and finds it no better. Keep B; do not enlarge the model on this data.
-- 2026-12-29, the project was renamed from Chotu-TTS to Dora-TTS (package `dora_tts`, env `DORA_TUNE_*`). Older exports keep the `chotu_` prefix.
+- 2026-12-29, the project was renamed from Chotu-TTS to Dora-TTS and then to Flash-TTS (package `flash_tts`, env `FLASH_TUNE_*`). Older exports keep the `chotu_` or `dora_` prefix.
 - 2026-12-29, speaking controls (`export_onnx.py --controls`), no retraining, 60 `test2` lines: defaults give the same samples as before.
   char_err 0.008 as is, 0.008 at speed 0.8, 0.025 at 1.25, 0.013 at +3 semitones, 0.009 at -3. +3 costs about 0.15 naturalness.
   Pass `--pitch-center 115.7` for this voice, or a changed pitch range also moves the pitch by 1.5 semitones.

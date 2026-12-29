@@ -1,4 +1,4 @@
-"""Export Dora-TTS v0.3 to true stateful streaming ONNX + external voices.
+"""Export Flash-TTS v0.3 to true stateful streaming ONNX + external voices.
 
 The exported graph mirrors the released HF streaming ONNX API:
   Inputs (12):
@@ -50,10 +50,10 @@ import torch.nn as nn
 import torch.nn.functional as F
 from onnxruntime.quantization import QuantType, quantize_dynamic
 
-from dora_tts.cli.hub import get_pt_model_path, get_vocab_path
-from dora_tts.cli.textnorm import text_to_phoneme_ids
-from dora_tts.models.v03 import DoraV03Predictor, DoraV03Vocoder
-from dora_tts.models.v03.vocoder import (
+from flash_tts.cli.hub import get_pt_model_path, get_vocab_path
+from flash_tts.cli.textnorm import text_to_phoneme_ids
+from flash_tts.models.v03 import FlashV03Predictor, FlashV03Vocoder
+from flash_tts.models.v03.vocoder import (
     BLK_PADS,
     CONV_BUF_LEN,
     FS,
@@ -74,7 +74,7 @@ N_BINS_V03 = N_BINS  # 257
 
 STYLE_AS_TRAINED = np.array([1.0, 0.0, 1.0], dtype=np.float32)  # speed, semitones, pitch range
 
-DEFAULT_OUT = Path("runs/export/dora_v03_stream")
+DEFAULT_OUT = Path("runs/export/flash_v03_stream")
 
 INPUT_NAMES = [
     "phoneme_chunk",
@@ -195,11 +195,11 @@ def _looped_block_forward_step(
     return h, torch.stack(new_cache_layers, dim=0).unsqueeze(2), pos_off + c_len
 
 
-class StreamingDoraV03TTS(nn.Module):
-    """Unified 100% stateful streaming Dora-TTS v0.3 (native 80 Hz, no voice_table inside)."""
+class StreamingFlashV03TTS(nn.Module):
+    """Unified 100% stateful streaming Flash-TTS v0.3 (native 80 Hz, no voice_table inside)."""
 
     def __init__(
-        self, pred: DoraV03Predictor, voc: DoraV03Vocoder, creak_frames: int = 32,
+        self, pred: FlashV03Predictor, voc: FlashV03Vocoder, creak_frames: int = 32,
         smooth_joins: bool = False, pitch_center_hz: float | None = None,
     ) -> None:
         super().__init__()
@@ -655,7 +655,7 @@ def run_ort_stream(
     return np.concatenate(chunks, axis=0), ttfa_ms, tot_ms, max_jump
 
 
-def _load_checkpoint(ck_path: Path) -> tuple[DoraV03Predictor, DoraV03Vocoder, list[str], np.ndarray]:
+def _load_checkpoint(ck_path: Path) -> tuple[FlashV03Predictor, FlashV03Vocoder, list[str], np.ndarray]:
     ck = torch.load(ck_path, map_location="cpu", weights_only=False)
     pred_cfg = ck.get("predictor_config") or ck.get("model_config") or {}
     voc_cfg = ck.get("vocoder_config") or {}
@@ -667,8 +667,8 @@ def _load_checkpoint(ck_path: Path) -> tuple[DoraV03Predictor, DoraV03Vocoder, l
     if pred_sd is None or voc_sd is None:
         raise KeyError(f"{ck_path}: expected predictor + vocoder state dicts")
 
-    pred = DoraV03Predictor(pred_cfg).eval()
-    voc = DoraV03Vocoder(voc_cfg).eval()
+    pred = FlashV03Predictor(pred_cfg).eval()
+    voc = FlashV03Vocoder(voc_cfg).eval()
     pred.load_state_dict(pred_sd, strict=True)
     voc.load_state_dict(voc_sd, strict=True)
 
@@ -687,7 +687,7 @@ def main() -> None:
     ap.add_argument("--ckpt", type=str, default=None, help="Checkpoint (.pt). Default: HF chotu_tts_v0_3.pt")
     ap.add_argument("--out-dir", type=str, default=str(DEFAULT_OUT))
     ap.add_argument("--vocab", type=str, default=None, help="vocab.json. Default: HF copy")
-    ap.add_argument("--prefix", type=str, default="dora_v0_3_stream")
+    ap.add_argument("--prefix", type=str, default="flash_v0_3_stream")
     ap.add_argument("--creak-frames", type=int, default=32, help="0 keeps the full 64-frame creak bank")
     ap.add_argument("--chunk-size", type=int, default=8)
     ap.add_argument("--lookahead", type=int, default=8)
@@ -741,7 +741,7 @@ def main() -> None:
     if args.controls and "style" not in INPUT_NAMES:
         INPUT_NAMES.append("style")
     style = (torch.from_numpy(STYLE_AS_TRAINED),) if args.controls else ()
-    stream_mod = StreamingDoraV03TTS(
+    stream_mod = StreamingFlashV03TTS(
         pred, voc, creak_frames=args.creak_frames, smooth_joins=args.smooth_joins,
         pitch_center_hz=args.pitch_center,
     ).eval()

@@ -8,8 +8,8 @@ from pathlib import Path
 
 import numpy as np
 
-from dora_tts import OnnxBackend, get_onnx_model_path, get_vocab_path, get_voice_path
-from dora_tts.cli.voices import blend_voices
+from flash_tts import OnnxBackend, get_onnx_model_path, get_vocab_path, get_voice_path
+from flash_tts.cli.voices import blend_voices
 
 
 def main() -> None:

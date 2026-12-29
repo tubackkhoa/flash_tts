@@ -1,4 +1,4 @@
-// Dora-TTS v0.3 for Apple silicon: one voice, float32, whole sentences, no dependencies but the system's.
+// Flash-TTS v0.3 for Apple silicon: one voice, float32, whole sentences, no dependencies but the system's.
 // Same math as the ONNX export with --smooth-joins. The speed comes from running the model as a few long
 // loops instead of ~900 graph nodes, with matrix products and FFTs in Accelerate and the rest vectorized.
 // Built and called by serve.py. Weights come from export_weights.py.

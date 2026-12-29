@@ -1,6 +1,6 @@
 import torch
 
-from dora_tts.models.v03 import DoraV03Predictor, DoraV03Vocoder
+from flash_tts.models.v03 import FlashV03Predictor, FlashV03Vocoder
 from training.export_onnx import _looped_block_forward_step
 from training.losses import frame_ripple_loss
 from training.widen import widen_predictor, widen_vocoder
@@ -8,9 +8,9 @@ from training.widen import widen_predictor, widen_vocoder
 
 def test_widened_predictor_starts_identical():
     torch.manual_seed(0)
-    small = DoraV03Predictor({"num_speakers": 1}).eval()
+    small = FlashV03Predictor({"num_speakers": 1}).eval()
     state, cfg = widen_predictor(small.state_dict(), small.config(), enc_layers=2, dec_layers=4)
-    big = DoraV03Predictor(cfg).eval()
+    big = FlashV03Predictor(cfg).eval()
     big.load_state_dict(state)
     ids, spk = torch.randint(1, 170, (1, 20)), torch.tensor([0])
     with torch.inference_mode():
@@ -21,7 +21,7 @@ def test_widened_predictor_starts_identical():
 
 def test_export_step_uses_the_weights_of_each_loop():
     torch.manual_seed(0)
-    block = DoraV03Predictor({"dec_layers": 4}).decoder.eval()
+    block = FlashV03Predictor({"dec_layers": 4}).decoder.eval()
     x, kv = torch.randn(1, 12, 160), torch.zeros(4, 2, 1, 4, 122, 40)
     pos, commit = torch.tensor([0]), torch.tensor([8])
     with torch.inference_mode():
@@ -32,9 +32,9 @@ def test_export_step_uses_the_weights_of_each_loop():
 
 def test_widened_vocoder_starts_identical():
     torch.manual_seed(0)
-    small = DoraV03Vocoder().eval()
+    small = FlashV03Vocoder().eval()
     state, cfg = widen_vocoder(small.state_dict(), small.config(), mid_dim=360, head_mid=96)
-    big = DoraV03Vocoder(cfg).eval()
+    big = FlashV03Vocoder(cfg).eval()
     big.load_state_dict(state)
     t = 30
     feats = (torch.full((1, t), 5.0), torch.rand(1, t), torch.randn(1, t, 48) * 0.1, torch.rand(1, t, 5),

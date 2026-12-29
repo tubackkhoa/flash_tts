@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from dora_tts.cli._cli import _build_parser, _pick_backend, main
+from flash_tts.cli._cli import _build_parser, _pick_backend, main
 
 
 def test_parser_requires_command():
@@ -36,7 +36,7 @@ def test_version_flag(capsys):
         _build_parser().parse_args(["--version"])
     assert exc.value.code == 0
     out = capsys.readouterr().out
-    assert "dora-tts" in out
+    assert "flash-tts" in out
     assert "v0.3" in out
 
 
@@ -67,7 +67,7 @@ def test_auto_backend_prefers_onnx():
 
 
 def test_config_consistency():
-    from dora_tts.cli.config import (
+    from flash_tts.cli.config import (
         DEFAULT_PT_FILE,
         DEFAULT_VOICE,
         ONNX_FILES,
@@ -87,19 +87,19 @@ def test_config_consistency():
 def test_package_metadata():
     import importlib.metadata
 
-    import dora_tts
-    import dora_tts.cli as cli
+    import flash_tts
+    import flash_tts.cli as cli
 
-    assert cli.__version__ == dora_tts.__version__
+    assert cli.__version__ == flash_tts.__version__
     eps = importlib.metadata.entry_points()
-    console = [e for e in eps.select(group="console_scripts") if e.name == "dora-tts"]
-    assert console, "console script 'dora-tts' not installed"
-    assert console[0].value == "dora_tts.cli:main"
+    console = [e for e in eps.select(group="console_scripts") if e.name == "flash-tts"]
+    assert console, "console script 'flash-tts' not installed"
+    assert console[0].value == "flash_tts.cli:main"
 
 
 def test_speaking_options_pick_onnx(monkeypatch):
-    import dora_tts.cli._cli as cli
-    import dora_tts.inference.onnx as onnx
+    import flash_tts.cli._cli as cli
+    import flash_tts.inference.onnx as onnx
 
     monkeypatch.setattr(cli, "_pick_backend", lambda *a: "ctts")
     monkeypatch.setattr(cli, "get_onnx_model_path", lambda name: "m.onnx")

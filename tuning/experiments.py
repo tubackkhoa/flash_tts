@@ -2,7 +2,7 @@
 
 The agent picks numbers within LIMITS and nothing else. The network, its size and the
 streaming export are fixed, so no experiment can make the model bigger or slower, and
-nothing here writes outside the run folder named by DORA_TUNE_RUN.
+nothing here writes outside the run folder named by FLASH_TUNE_RUN.
 """
 from __future__ import annotations
 
@@ -19,8 +19,8 @@ import numpy as np
 from tuning.measure import KEYS, ROOT, check
 
 HOME = ROOT / "runs/harness"
-CURRENT = Path(os.environ.get("DORA_TUNE_CKPT", ROOT / "out/keep/vn_clone_B_long.pt"))
-MANIFEST = Path(os.environ.get("DORA_TUNE_MANIFEST", ROOT / "out/vi/clone_b/feats/manifest_with_feats.jsonl"))
+CURRENT = Path(os.environ.get("FLASH_TUNE_CKPT", ROOT / "out/keep/vn_clone_B_long.pt"))
+MANIFEST = Path(os.environ.get("FLASH_TUNE_MANIFEST", ROOT / "out/vi/clone_b/feats/manifest_with_feats.jsonl"))
 UP = {"naturalness", "quality", "likeness"}  # the rest are better when lower
 # name: (type, lowest, highest, default); the defaults trained the current model
 LIMITS = {
@@ -67,7 +67,7 @@ def checkpoint(run: Path, name: str) -> Path:
     if name == "current":
         return CURRENT
     if name == "start":  # a checkpoint prepared outside the loop, e.g. a retrained predictor
-        return Path(os.environ["DORA_TUNE_START"])
+        return Path(os.environ["FLASH_TUNE_START"])
     path = run / "experiments" / name / "checkpoints/v03_s3_latest.pt"
     if not name.isalnum() or not (run / "experiments" / name / "measures.json").is_file():
         sys.exit(f"no finished experiment {name!r}")
@@ -101,8 +101,8 @@ def main() -> None:
     c = sub.add_parser("choose", help="hand in one experiment, or current when nothing is better")
     c.add_argument("name")
     args = ap.parse_args()
-    run = Path(os.environ["DORA_TUNE_RUN"])
-    budget = int(os.environ.get("DORA_TUNE_BUDGET", "3"))
+    run = Path(os.environ["FLASH_TUNE_RUN"])
+    budget = int(os.environ.get("FLASH_TUNE_BUDGET", "3"))
     done = run / "experiments"
     done.mkdir(parents=True, exist_ok=True)
 

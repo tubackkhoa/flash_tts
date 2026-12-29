@@ -80,15 +80,15 @@ def synthesize(ckpt: str, vocab: str, lines: list[str], out: Path, only: list[st
     import torch
 
     sys.path[:0] = [str(ROOT / "src")]
-    from dora_tts.cli.textnorm import text_to_phoneme_ids
-    from dora_tts.models.v03 import DoraV03Predictor, DoraV03Vocoder
+    from flash_tts.cli.textnorm import text_to_phoneme_ids
+    from flash_tts.models.v03 import FlashV03Predictor, FlashV03Vocoder
 
     ck = torch.load(ckpt, map_location="cpu", weights_only=False)
-    pred = DoraV03Predictor(ck.get("predictor_config") or ck["model_config"]).eval()
+    pred = FlashV03Predictor(ck.get("predictor_config") or ck["model_config"]).eval()
     pred.load_state_dict(ck.get("predictor_state_dict") or ck["model_state_dict"])
     if "vocoder_state_dict" not in ck:  # predictor-only stage: borrow the initial vocoder
         ck = torch.load(ROOT / "runs/vi/init/vocoder.pt", map_location="cpu", weights_only=False)
-    voc = DoraV03Vocoder(ck.get("vocoder_config")).eval()
+    voc = FlashV03Vocoder(ck.get("vocoder_config")).eval()
     voc.load_state_dict(ck["vocoder_state_dict"])
     with torch.inference_mode():
         # A single-voice checkpoint has one row, whatever that voice is called.

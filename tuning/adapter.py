@@ -143,7 +143,7 @@ class VoiceAdapter:
                 path = work / ".claude" / name
                 path.parent.mkdir(parents=True)
                 path.write_text(body, encoding="utf-8")
-        env = {**config.scrub_env(), "DORA_TUNE_RUN": str(run), "DORA_TUNE_BUDGET": str(self.experiments),
+        env = {**config.scrub_env(), "FLASH_TUNE_RUN": str(run), "FLASH_TUNE_BUDGET": str(self.experiments),
                "BASH_DEFAULT_TIMEOUT_MS": "3600000", "BASH_MAX_TIMEOUT_MS": "3600000"}
         p = claude(self.task_prompt(task_id), work, self.model, self.budget_usd, timeout or 3 * 3600,
                    ["--output-format", "stream-json", "--verbose", "--tools", "Read,Edit,Write,Glob,Grep,Bash,Skill",

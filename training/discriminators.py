@@ -1,4 +1,4 @@
-"""GAN discriminators for Dora-TTS vocoder training (HiFi-GAN style).
+"""GAN discriminators for Flash-TTS vocoder training (HiFi-GAN style).
 
 - MultiPeriodDiscriminator (MPD): sees waveform reshaped by period.
 - MultiResolutionDiscriminator (MRD): sees STFT real/imag at several resolutions.

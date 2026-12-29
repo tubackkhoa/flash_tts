@@ -32,7 +32,7 @@ FLAGS = ["-O3", "-mcpu=apple-m1", "-fno-math-errno", "-fno-trapping-math", "-fas
 
 
 def build() -> Path:
-    lib, src = ROOT / "out/native/libdora.dylib", [HERE / "engine.c", HERE / "weights.h"]
+    lib, src = ROOT / "out/native/libflash.dylib", [HERE / "engine.c", HERE / "weights.h"]
     if not lib.exists() or lib.stat().st_mtime < max(f.stat().st_mtime for f in src):
         lib.parent.mkdir(parents=True, exist_ok=True)
         subprocess.run(["clang", *FLAGS, str(src[0]), "-o", str(lib)], check=True)
@@ -108,7 +108,7 @@ def wav(audio: np.ndarray) -> bytes:
 
 
 def make_handler(eng: Engine, vocab: Path, port: int):
-    from dora_tts.cli.textnorm import text_to_phoneme_ids
+    from flash_tts.cli.textnorm import text_to_phoneme_ids
 
     phonemize_lock = threading.Lock()
 

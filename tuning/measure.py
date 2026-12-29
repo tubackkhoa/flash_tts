@@ -59,12 +59,12 @@ def speak(ckpt: Path, rows: list[dict], out: Path) -> None:
     import soundfile as sf
     import torch
 
-    from dora_tts.cli.textnorm import text_to_phoneme_ids
-    from dora_tts.models.v03 import DoraV03Predictor
+    from flash_tts.cli.textnorm import text_to_phoneme_ids
+    from flash_tts.models.v03 import FlashV03Predictor
     from training.smooth_vocoder import SmoothJoinVocoder
 
     ck = torch.load(ckpt, map_location="cpu", weights_only=False)
-    pred = DoraV03Predictor(ck["predictor_config"]).eval()
+    pred = FlashV03Predictor(ck["predictor_config"]).eval()
     pred.load_state_dict(ck["predictor_state_dict"])
     voc = SmoothJoinVocoder(ck["vocoder_config"]).eval()
     voc.load_state_dict(ck["vocoder_state_dict"])

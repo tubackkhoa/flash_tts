@@ -1,6 +1,6 @@
-# Dora-TTS Training (v0.3)
+# Flash-TTS Training (v0.3)
 
-Training code for Dora-TTS v0.3. Lives in the repo only (**not shipped** in the `dora-tts` wheel). Shared model definitions live in `src/dora_tts/models/`.
+Training code for Flash-TTS v0.3. Lives in the repo only (**not shipped** in the `flash-tts` wheel). Shared model definitions live in `src/flash_tts/models/`.
 
 ## Data Contract
 

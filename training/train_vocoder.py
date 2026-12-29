@@ -1,4 +1,4 @@
-"""Dora-TTS v0.3 end-to-end training (stage 3).
+"""Flash-TTS v0.3 end-to-end training (stage 3).
 
 3-stage recipe:
   1: duration path   (training/train.py --stage 1)
@@ -26,7 +26,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from dora_tts.models.v03 import DoraV03Predictor, DoraV03Vocoder
+from flash_tts.models.v03 import FlashV03Predictor, FlashV03Vocoder
 from training.config import TrainConfig, lr_scale
 from training.dataset import HOP_80HZ, build_vocoder_batch, load_manifest, prefetch
 from training.discriminators import (
@@ -173,7 +173,7 @@ def _e2e_features(predictor, batch, pred_cfg, amp_ctx=None):
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Train Dora-TTS v0.3 end-to-end (stage 3)")
+    ap = argparse.ArgumentParser(description="Train Flash-TTS v0.3 end-to-end (stage 3)")
     ap.add_argument("--manifest", required=True)
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--stage", type=int, choices=[3], default=3)
@@ -274,8 +274,8 @@ def main(argv: list[str] | None = None) -> int:
         or {}
     )
 
-    predictor = DoraV03Predictor(pred_model_cfg).to(args.device).train()
-    voc = (SmoothJoinVocoder if args.smooth_joins else DoraV03Vocoder)(voc_model_cfg).to(args.device).train()
+    predictor = FlashV03Predictor(pred_model_cfg).to(args.device).train()
+    voc = (SmoothJoinVocoder if args.smooth_joins else FlashV03Vocoder)(voc_model_cfg).to(args.device).train()
     if args.disc_size == "small":
         disc = CombinedDiscriminators(
             periods=(2, 3),

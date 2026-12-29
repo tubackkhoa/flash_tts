@@ -2,8 +2,8 @@
 
 The shipped model joins frames smoothly: pitch glides in a straight line between
 frame centres and breath noise overlaps at constant power (see
-``StreamingDoraV03TTS`` in training/export_onnx.py). Training on the plain
-overlap-add of ``DoraV03Vocoder`` therefore teaches the weights to suit a
+``StreamingFlashV03TTS`` in training/export_onnx.py). Training on the plain
+overlap-add of ``FlashV03Vocoder`` therefore teaches the weights to suit a
 slightly different synthesizer. Weights and checkpoints are the same for both.
 """
 from __future__ import annotations
@@ -15,7 +15,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from dora_tts.models.v03 import DoraV03Vocoder
+from flash_tts.models.v03 import FlashV03Vocoder
 
 FS = 24000
 TWO_PI = 2.0 * math.pi
@@ -25,10 +25,10 @@ def _wrap(phase: torch.Tensor) -> torch.Tensor:
     return phase - TWO_PI * torch.floor(phase / TWO_PI)
 
 
-class SmoothJoinVocoder(DoraV03Vocoder):
+class SmoothJoinVocoder(FlashV03Vocoder):
     def __init__(self, cfg: dict[str, Any] | None = None) -> None:
         super().__init__(cfg)
-        # Not saved, so checkpoints stay interchangeable with DoraV03Vocoder.
+        # Not saved, so checkpoints stay interchangeable with FlashV03Vocoder.
         n = torch.arange(self.win_out, dtype=torch.float32)
         hop, mid = float(self.hop_out), self.win_out / 2.0
         before, after = torch.clamp(n, max=mid), torch.clamp(n - mid, min=0.0)

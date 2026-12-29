@@ -17,13 +17,13 @@ def pair(tmp_path_factory):
     cxx = "/usr/bin/clang++" if sys.platform == "darwin" else shutil.which("g++")
     if not cxx or not Path(cxx).exists() or sys.platform == "win32":
         pytest.skip("no C++ compiler")
-    from dora_tts.inference.ctts import _load_lib
-    from dora_tts.models.v03 import DoraV03Predictor, DoraV03Vocoder
-    from training.export_onnx import StreamingDoraV03TTS
+    from flash_tts.inference.ctts import _load_lib
+    from flash_tts.models.v03 import FlashV03Predictor, FlashV03Vocoder
+    from training.export_onnx import StreamingFlashV03TTS
 
     tmp = tmp_path_factory.mktemp("ctts")
     torch.manual_seed(0)
-    pred, voc = DoraV03Predictor({"num_speakers": 1}).eval(), DoraV03Vocoder({}).eval()
+    pred, voc = FlashV03Predictor({"num_speakers": 1}).eval(), FlashV03Vocoder({}).eval()
     with torch.no_grad():  # a voice that is loud, voiced and near 150 Hz, so sound can be compared
         pred.out_head.bias[:2] = torch.tensor([(np.log(150) - pred.lf0_mean) / pred.lf0_std, 6.0])
         pred.dur_head[2].bias.fill_(np.log(6))
@@ -47,7 +47,7 @@ def pair(tmp_path_factory):
     model, voice = (tmp / "chotu_v0_3_fp32.ctts").read_bytes(), (tmp / "voices/v.bin").read_bytes()
     assert L.ctts_load_model(model, len(model)) and L.ctts_load_voice(voice, len(voice))
     L.ctts_set_windows(60, 122)
-    return L, StreamingDoraV03TTS(pred, voc, smooth_joins=True, pitch_center_hz=150.0), vec
+    return L, StreamingFlashV03TTS(pred, voc, smooth_joins=True, pitch_center_hz=150.0), vec
 
 
 IDS = list(range(1, 25))

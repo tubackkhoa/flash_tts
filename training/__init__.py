@@ -1,1 +1,1 @@
-"""Dora-TTS training code (repo only; not shipped in the pip wheel)."""
+"""Flash-TTS training code (repo only; not shipped in the pip wheel)."""

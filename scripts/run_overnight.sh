@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Overnight 3-stage Dora-TTS training chain with a wall-clock budget per run.
+# Overnight 3-stage Flash-TTS training chain with a wall-clock budget per run.
 #
 # Default split (minutes): stage 1: 120, stage 2: 60, stage 3 (E2E): 360.
 # Override with BUDGET_S1 / BUDGET_S2 / BUDGET_S3, and MANIFEST / OUT_DIR / PY.

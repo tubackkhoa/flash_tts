@@ -59,11 +59,11 @@ jobs:
           TAG: ${{ steps.ref.outputs.tag }}
         run: |
           TAG_VERSION="${TAG#v}"
-          PKG_VERSION=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' src/dora_tts/_version.py)
+          PKG_VERSION=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' src/flash_tts/_version.py)
           echo "Tag version: v$TAG_VERSION"
           echo "Package version: $PKG_VERSION"
           if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
-            echo "::error::Git tag $TAG does not match package version $PKG_VERSION (src/dora_tts/_version.py)"
+            echo "::error::Git tag $TAG does not match package version $PKG_VERSION (src/flash_tts/_version.py)"
             exit 1
           fi
 
@@ -98,13 +98,13 @@ jobs:
         include:
           - os: ubuntu-22.04
             platform: manylinux_2_35_x86_64
-            lib: src/dora_tts/_bin/libchotu_ctts.so
+            lib: src/flash_tts/_bin/libchotu_ctts.so
           - os: macos-26
             platform: macosx_12_0_arm64
-            lib: src/dora_tts/_bin/libchotu_ctts.dylib
+            lib: src/flash_tts/_bin/libchotu_ctts.dylib
           - os: windows-latest
             platform: win_amd64
-            lib: src/dora_tts/_bin/chotu_ctts.dll
+            lib: src/flash_tts/_bin/chotu_ctts.dll
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -121,7 +121,7 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          mkdir -p src/dora_tts/_bin
+          mkdir -p src/flash_tts/_bin
           g++ -std=c++20 -O3 -ffast-math -march=x86-64-v3 -fPIC -shared -static-libstdc++ -static-libgcc -pthread \
             -Inative native/ctts_engine.cpp native/ctts_capi.cpp \
             -o "${{ matrix.lib }}"
@@ -130,7 +130,7 @@ jobs:
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          mkdir -p src/dora_tts/_bin
+          mkdir -p src/flash_tts/_bin
           MACOSX_DEPLOYMENT_TARGET=12.0 clang++ -std=c++20 -O3 -ffast-math -fPIC -shared -pthread \
             -Inative native/ctts_engine.cpp native/ctts_capi.cpp \
             -o "${{ matrix.lib }}"
@@ -145,7 +145,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path src/dora_tts/_bin | Out-Null
+          New-Item -ItemType Directory -Force -Path src/flash_tts/_bin | Out-Null
           cl /nologo /std:c++20 /O2 /arch:AVX2 /fp:fast /LD /EHsc /MT `
             /Inative native\ctts_engine.cpp native\ctts_capi.cpp `
             /Fe:"${{ matrix.lib }}"
@@ -171,7 +171,7 @@ jobs:
       id-token: write
     environment:
       name: pypi
-      url: https://pypi.org/p/dora-tts
+      url: https://pypi.org/p/flash-tts
     steps:
       - uses: actions/download-artifact@v4
         with:

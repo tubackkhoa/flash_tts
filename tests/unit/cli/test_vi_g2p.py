@@ -4,8 +4,8 @@ import pytest
 
 pytest.importorskip("uccharan")
 
-from dora_tts.cli.textnorm import text_to_phoneme_ids
-from dora_tts.cli.vi_g2p import VI_EXTRA_VOCAB, is_english_word, phonemize_vi
+from flash_tts.cli.textnorm import text_to_phoneme_ids
+from flash_tts.cli.vi_g2p import VI_EXTRA_VOCAB, is_english_word, phonemize_vi
 
 
 def test_six_northern_tones_stay_distinct():

@@ -1,4 +1,4 @@
-"""Feed an LLM token stream into Dora-TTS and yield audio chunks.
+"""Feed an LLM token stream into Flash-TTS and yield audio chunks.
 
 This is sentence-level duplex: text is synthesized as soon as a sentence is
 complete, while the token generator keeps producing the next one. True
@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from dora_tts import OnnxBackend, get_onnx_model_path, get_vocab_path, get_voice_path
+from flash_tts import OnnxBackend, get_onnx_model_path, get_vocab_path, get_voice_path
 
 FAKE_REPLY = (
     "Small models run anywhere. They fit on a single CPU core. "

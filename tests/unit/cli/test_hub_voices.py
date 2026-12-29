@@ -3,9 +3,9 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from dora_tts.cli.config import ONNX_FILES
-from dora_tts.cli.hub import resolve_onnx_name, resolve_voice_file
-from dora_tts.cli.voices import blend_voices, load_voice
+from flash_tts.cli.config import ONNX_FILES
+from flash_tts.cli.hub import resolve_onnx_name, resolve_voice_file
+from flash_tts.cli.voices import blend_voices, load_voice
 
 
 def test_resolve_onnx_name():
@@ -24,7 +24,7 @@ def test_resolve_voice_file():
 def test_fetch_file_downloads_once(tmp_path, monkeypatch):
     import io
 
-    import dora_tts.cli.hub as hub
+    import flash_tts.cli.hub as hub
 
     urls = []
 

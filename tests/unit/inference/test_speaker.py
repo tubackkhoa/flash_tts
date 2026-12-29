@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from dora_tts.inference.speaker import CEILING, PRESETS, SpeakerTuning
+from flash_tts.inference.speaker import CEILING, PRESETS, SpeakerTuning
 
 SR = 24000
 

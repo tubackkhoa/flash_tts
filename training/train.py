@@ -1,4 +1,4 @@
-"""Dora-TTS v0.3 predictor training entrypoint.
+"""Flash-TTS v0.3 predictor training entrypoint.
 
 Usage:
     python training/train.py --manifest out/manifest.jsonl --out-dir runs/v03_s1 --steps 1000
@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from dora_tts.models.v03 import DoraV03Predictor, DoraV03Vocoder
+from flash_tts.models.v03 import FlashV03Predictor, FlashV03Vocoder
 from training.config import TrainConfig, lr_scale
 from training.dataset import HOP_80HZ, build_batch, build_vocoder_batch, load_manifest, load_sample, prefetch
 from training.eval import audio_metrics, duration_eval
@@ -44,7 +44,7 @@ def _split(rows: list[dict], val_fraction: float, seed: int) -> tuple[list[dict]
 
 
 def _apply_stage_freezing(
-    model: DoraV03Predictor, stage: int, stage1_scope: str = "encoder"
+    model: FlashV03Predictor, stage: int, stage1_scope: str = "encoder"
 ) -> list[str]:
     """Train only the components assigned to a stage.
 
@@ -67,7 +67,7 @@ def _apply_stage_freezing(
     return [n for n, p in model.named_parameters() if p.requires_grad]
 
 
-def predictor_outputs(model: DoraV03Predictor, batch: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
+def predictor_outputs(model: FlashV03Predictor, batch: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
     """Run the predictor up to frame-level acoustic outputs (shared by the predictor and end-to-end stages)."""
     enc, log_dur = model.encode_phonemes(
         batch["ids"], batch["spk"], p_mask=batch["p_mask"]
@@ -100,7 +100,7 @@ def _bap_loss(pred: torch.Tensor, target: torch.Tensor, mask: torch.Tensor) -> t
     return masked_l1(pred, target, mask)
 
 
-def _maybe_init_feature_stats(predictor: DoraV03Predictor, rows: list[dict]) -> None:
+def _maybe_init_feature_stats(predictor: FlashV03Predictor, rows: list[dict]) -> None:
     """Populate default mcep/lf0 normalization buffers from the dataset."""
     mcep_is_default = (
         torch.allclose(predictor.mcep_mean, torch.zeros_like(predictor.mcep_mean))
@@ -197,7 +197,7 @@ def _loss_from_outputs(
 
 
 def _forward_loss(
-    model: DoraV03Predictor,
+    model: FlashV03Predictor,
     batch: dict[str, torch.Tensor],
     cfg: TrainConfig,
     amp_ctx=None,
@@ -216,7 +216,7 @@ def _forward_loss(
     return _loss_from_outputs(out, batch, cfg, mcep_std=model.mcep_std)
 
 
-def _val_metrics(model: DoraV03Predictor, batch: dict[str, torch.Tensor], cfg: TrainConfig):
+def _val_metrics(model: FlashV03Predictor, batch: dict[str, torch.Tensor], cfg: TrainConfig):
     """Stage 1 reports alignment similarity; other stages report the loss."""
     if cfg.stage == 1:
         _, log_dur = model.encode_phonemes(batch["ids"], batch["spk"], p_mask=batch["p_mask"])
@@ -240,7 +240,7 @@ def _save_ckpt(path: Path, model, opt, step: int, cfg: TrainConfig) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Train Dora-TTS v0.3 predictor")
+    ap = argparse.ArgumentParser(description="Train Flash-TTS v0.3 predictor")
     ap.add_argument("--manifest", required=True)
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--steps", type=int, default=1000)
@@ -311,7 +311,7 @@ def main(argv: list[str] | None = None) -> int:
     if cfg.resume is not None and not cfg.model_cfg:
         # Follow the checkpoint's shape (e.g. its number of voices).
         cfg.model_cfg = torch.load(cfg.resume, map_location="cpu", weights_only=False).get("model_config") or {}
-    model = DoraV03Predictor(cfg.model_cfg).to(cfg.device).train()
+    model = FlashV03Predictor(cfg.model_cfg).to(cfg.device).train()
     trainable = _apply_stage_freezing(model, cfg.stage, cfg.stage1_scope)
     n_train = sum(p.numel() for p in model.parameters() if p.requires_grad)
     n_total = sum(p.numel() for p in model.parameters())
@@ -361,7 +361,7 @@ def main(argv: list[str] | None = None) -> int:
     eval_perceptual = None
     if args.eval_vocoder:
         vck = torch.load(args.eval_vocoder, map_location="cpu", weights_only=False)
-        eval_voc = DoraV03Vocoder(vck.get("vocoder_config") or {}).to(cfg.device).eval()
+        eval_voc = FlashV03Vocoder(vck.get("vocoder_config") or {}).to(cfg.device).eval()
         eval_voc.load_state_dict(vck["vocoder_state_dict"])
         for p in eval_voc.parameters():
             p.requires_grad_(False)

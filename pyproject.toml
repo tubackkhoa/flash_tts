@@ -3,9 +3,9 @@ requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"
 
 [project]
-name = "dora-tts"
+name = "flash-tts"
 dynamic = ["version"]
-description = "Dora-TTS v0.3: small, fast, streaming text-to-speech (ONNX + PyTorch, optional C++ engine)."
+description = "Flash-TTS v0.3: small, fast, streaming text-to-speech (ONNX + PyTorch, optional C++ engine)."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
@@ -40,20 +40,20 @@ all = [
 dev = ["pytest>=8.0", "ruff>=0.6", "onnx>=1.16", "numpy>=1.26"]
 
 [project.scripts]
-dora-tts = "dora_tts.cli:main"
+flash-tts = "flash_tts.cli:main"
 
 [project.urls]
 "Based on" = "https://github.com/KingNish24/chotu-tts"
 
 [tool.hatch.version]
-path = "src/dora_tts/_version.py"
+path = "src/flash_tts/_version.py"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/dora_tts"]
+packages = ["src/flash_tts"]
 artifacts = [
-  "src/dora_tts/_bin/*.dll",
-  "src/dora_tts/_bin/*.so",
-  "src/dora_tts/_bin/*.dylib",
+  "src/flash_tts/_bin/*.dll",
+  "src/flash_tts/_bin/*.so",
+  "src/flash_tts/_bin/*.dylib",
 ]
 
 [tool.ruff]

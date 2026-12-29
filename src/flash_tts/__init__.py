@@ -1,4 +1,4 @@
-"""Dora-TTS: small, fast, streaming text-to-speech."""
+"""Flash-TTS: small, fast, streaming text-to-speech."""
 
 from __future__ import annotations
 

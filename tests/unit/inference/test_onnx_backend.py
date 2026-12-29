@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from dora_tts.inference.onnx import OnnxBackend
+from flash_tts.inference.onnx import OnnxBackend
 
 
 class FakeInput:
@@ -49,7 +49,7 @@ def _make_backend(monkeypatch, session: FakeSession) -> OnnxBackend:
         def InferenceSession(path, providers=None):
             return session
 
-    monkeypatch.setattr("dora_tts.inference.onnx._require_ort", lambda: FakeOrt)
+    monkeypatch.setattr("flash_tts.inference.onnx._require_ort", lambda: FakeOrt)
     return OnnxBackend(model_path="fake.onnx", vocab_path="vocab.json")
 
 

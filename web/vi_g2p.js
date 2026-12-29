@@ -1,4 +1,4 @@
-// Browser port of src/dora_tts/cli/vi_g2p.py. Keep the two in step:
+// Browser port of src/flash_tts/cli/vi_g2p.py. Keep the two in step:
 // scripts/check_web_g2p.mjs compares them on real text.
 import { init, loadLanguage, normalize, phonemize } from "./vendor/uccharan/index.js";
 

@@ -21,7 +21,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from dora_tts.models.v03 import DoraV03Predictor, DoraV03Vocoder
+from flash_tts.models.v03 import FlashV03Predictor, FlashV03Vocoder
 
 DEFAULT_CKPT = (
     Path.home()
@@ -170,8 +170,8 @@ def main() -> None:
     args = ap.parse_args()
 
     ck = torch.load(args.ckpt, map_location="cpu", weights_only=False)
-    pred = DoraV03Predictor(ck.get("predictor_config") or ck.get("model_config") or {}).eval()
-    voc = DoraV03Vocoder(ck.get("vocoder_config") or {}).eval()
+    pred = FlashV03Predictor(ck.get("predictor_config") or ck.get("model_config") or {}).eval()
+    voc = FlashV03Vocoder(ck.get("vocoder_config") or {}).eval()
     pred_sd = ck.get("predictor_state_dict") or ck.get("pred_state_dict") or ck.get("model_state_dict")
     voc_sd = ck["vocoder_state_dict"]
     pred.load_state_dict(pred_sd, strict=True)

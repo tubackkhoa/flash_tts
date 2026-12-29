@@ -1,4 +1,4 @@
-"""Minimal Dora-TTS v0.3 predictor (native 80 Hz, 2 attention sinks).
+"""Minimal Flash-TTS v0.3 predictor (native 80 Hz, 2 attention sinks).
 
 This is a trimmed port of the v0.3.4 predictor architecture: the checkpoint uses
 ``dur_head``, ``dec_spk_proj``/``dec_film`` and a two-sink XSA-SWA block.  The
@@ -324,8 +324,8 @@ class LoopedXSASWABlock(nn.Module):
         return h, torch.stack(new_cache_layers, dim=0), pos_off_t + c_len_t
 
 
-class DoraV03Predictor(nn.Module):
-    """Dora v0.3 predictor matching the released ``chotu_tts_v0_3.pt`` weights."""
+class FlashV03Predictor(nn.Module):
+    """Flash v0.3 predictor matching the released ``chotu_tts_v0_3.pt`` weights."""
 
     def __init__(self, cfg: dict[str, Any] | None = None) -> None:
         super().__init__()

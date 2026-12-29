@@ -1,4 +1,4 @@
-# Dora-TTS
+# Flash-TTS
 
 Ultra-small, fast, streaming text-to-speech built for CPU and edge devices.
 
@@ -12,7 +12,7 @@ Ultra-small, fast, streaming text-to-speech built for CPU and edge devices.
 - **Weight-tied Transformer predictor** + **ConvNeXt source-filter vocoder**
 - **ONNX + PyTorch** inference with auto-download from Hugging Face Hub
 
-Dora-TTS is based on [Chotu-TTS](https://github.com/KingNish24/chotu-tts) by KingNish (Apache-2.0) and adds a Vietnamese
+Flash-TTS is based on [Chotu-TTS](https://github.com/KingNish24/chotu-tts) by KingNish (Apache-2.0) and adds a Vietnamese
 voice, speaking controls, loudspeaker tuning and an engine for Apple silicon. The English voices are the original
 [Chotu-TTS v0.3 weights](https://huggingface.co/KingNish/Chotu-TTS-v0.3).
 
@@ -47,7 +47,7 @@ voice, speaking controls, loudspeaker tuning and an engine for Apple silicon. Th
 
 ## Install
 
-Dora-TTS is not on PyPI, so install it from this folder:
+Flash-TTS is not on PyPI, so install it from this folder:
 
 ```bash
 pip install -e ".[onnx]"    # ONNX backend (recommended for CPU/edge)
@@ -60,7 +60,7 @@ On Linux, live playback also needs the PortAudio system library, which `pip` doe
 sudo apt install libportaudio2  # Debian/Ubuntu
 ```
 
-Without it, `import sounddevice` fails with `PortAudio library not found`, and `dora-tts stream` waits for the full audio before playing it through a system player such as `aplay`.
+Without it, `import sounddevice` fails with `PortAudio library not found`, and `flash-tts stream` waits for the full audio before playing it through a system player such as `aplay`.
 
 The C++ engine (`native/ctts_engine.cpp`, from the original project) runs the web page and is not built by default elsewhere. A model exported with `scripts/export_ctts.py --smooth-joins` sounds the same in it as in ONNX; without that flag the Vietnamese voice buzzes more. `--speed`, `--pitch`, `--pitch-range` and `--speaker` still need ONNX in Python.
 
@@ -70,33 +70,33 @@ To build the web page: `scripts/build_engine_web.sh` (needs Emscripten), then `s
 
 ```bash
 # List available voices and model variants
-dora-tts voices
-dora-tts models
+flash-tts voices
+flash-tts models
 
 # Synthesize to a WAV file (default voice: af_bella, default ONNX: int8_mm)
-dora-tts synth "Hello world" --backend onnx --out hello.wav
+flash-tts synth "Hello world" --backend onnx --out hello.wav
 
 # Stream audio directly to your speakers (omit --out)
-dora-tts stream "Hello world" --backend onnx
+flash-tts stream "Hello world" --backend onnx
 
 # Choose a quantized model and voice
-dora-tts synth "Hello world" --backend onnx --onnx-model int8_all --voice af_heart --out heart.wav
+flash-tts synth "Hello world" --backend onnx --onnx-model int8_all --voice af_heart --out heart.wav
 
 # PyTorch backend
-dora-tts synth "Hello world" --backend pt --out hello_pt.wav
+flash-tts synth "Hello world" --backend pt --out hello_pt.wav
 ```
 
 ### CLI Options
 
 ```text
-dora-tts synth  "text" [--voice af_bella] [--model-version v0.3] [--backend auto|onnx|pt]
+flash-tts synth  "text" [--voice af_bella] [--model-version v0.3] [--backend auto|onnx|pt]
                         [--onnx-model fp32|int8_mm|int8_all] [--out out.wav]
                         [--device auto|cpu|cuda|mps] [--threads N] [--log quiet|default|verbose]
                         [--model your.onnx --vocab vocab.json --voice-file voice.bin]
                         [--speed 0.5..2] [--pitch semitones] [--pitch-range 0..2] [--speaker small|noisy]
-dora-tts stream "text" [same options]
-dora-tts voices
-dora-tts models
+flash-tts stream "text" [same options]
+flash-tts voices
+flash-tts models
 ```
 
 - If `--out` is omitted, audio plays directly through the system audio backend.
@@ -111,7 +111,7 @@ loudspeaker such as a robot's, `noisy` for one that must be understood over nois
 arguments of `OnnxBackend.synthesize` and `stream` (`speed`, `pitch`, `pitch_range`, `speaker`).
 
 ```bash
-dora-tts synth "Xin chào, tôi là Dora." --model dora.onnx --vocab vocab.json --voice vn_clone --voice-file vn_clone.bin \
+flash-tts synth "Xin chào, tôi là Flash." --model flash.onnx --vocab vocab.json --voice vn_clone --voice-file vn_clone.bin \
     --speed 0.9 --pitch 2 --speaker noisy --out hello.wav
 ```
 
@@ -124,7 +124,7 @@ All backends return **24 kHz mono float32** waveforms in `[-1, 1]`. The `voice` 
 ```python
 import wave
 import numpy as np
-from dora_tts import OnnxBackend, get_onnx_model_path, get_vocab_path, get_voice_path
+from flash_tts import OnnxBackend, get_onnx_model_path, get_vocab_path, get_voice_path
 
 tts = OnnxBackend(
     model_path=get_onnx_model_path("int8_mm"),  # fp32 | int8_mm | int8_all
@@ -133,7 +133,7 @@ tts = OnnxBackend(
 voice_path = get_voice_path("af_heart")
 
 # Full waveform (float32 mono in [-1, 1], 24 kHz)
-audio = tts.synthesize("Hello from Dora TTS!", voice="af_heart", voice_path=voice_path)
+audio = tts.synthesize("Hello from Flash TTS!", voice="af_heart", voice_path=voice_path)
 
 # Save as 16-bit PCM WAV (stdlib only)
 pcm = (np.clip(audio, -1.0, 1.0) * 32767.0).astype(np.int16)
@@ -150,7 +150,7 @@ Chunks are yielded as they are generated, which is where the low TTFA comes from
 
 ```python
 import sounddevice as sd
-from dora_tts import OnnxBackend, get_onnx_model_path, get_vocab_path, get_voice_path
+from flash_tts import OnnxBackend, get_onnx_model_path, get_vocab_path, get_voice_path
 
 tts = OnnxBackend(model_path=get_onnx_model_path("int8_mm"), vocab_path=get_vocab_path())
 voice_path = get_voice_path("af_heart")
@@ -163,7 +163,7 @@ with sd.OutputStream(samplerate=tts.sample_rate, channels=1, dtype="float32") as
 ### PyTorch
 
 ```python
-from dora_tts import TorchBackend, get_pt_model_path
+from flash_tts import TorchBackend, get_pt_model_path
 
 tts = TorchBackend(model_path=str(get_pt_model_path()), device="cpu")
 audio = tts.synthesize("Hello from PyTorch!", voice="af_bella")
@@ -174,8 +174,8 @@ audio = tts.synthesize("Hello from PyTorch!", voice="af_bella")
 All 8 voice vectors share the same 224-dim space, so they can be interpolated:
 
 ```python
-from dora_tts import OnnxBackend, get_onnx_model_path, get_vocab_path, get_voice_path
-from dora_tts.cli.voices import blend_voices
+from flash_tts import OnnxBackend, get_onnx_model_path, get_vocab_path, get_voice_path
+from flash_tts.cli.voices import blend_voices
 
 tts = OnnxBackend(model_path=get_onnx_model_path("int8_mm"), vocab_path=get_vocab_path())
 blended = blend_voices(
@@ -215,7 +215,7 @@ Token-level duplex (LLM tokens in, audio chunks out) needs the raw ONNX graph; s
 
 ## Data, Training & Scripts
 
-The `dora-tts` wheel ships **inference only**. Data prep, training, and helper scripts live in this repo:
+The `flash-tts` wheel ships **inference only**. Data prep, training, and helper scripts live in this repo:
 
 - **[`data/README.md`](data/README.md)** — Kokoro-TTS dataset generation, alignment, 80 Hz feature extraction, and manifest pipeline.
 - **[`training/README.md`](training/README.md)** — 3-stage training recipe (duration → decoder → end-to-end with MPD/MRD + optional WSS/UTMOS), held-out eval, streaming ONNX export, and [`scripts/`](training/README.md#helper-scripts) wrappers.
@@ -234,9 +234,9 @@ PYTHONPATH=. python native/serve.py                    # then open http://127.0.
 ## Project Layout
 
 ```text
-src/dora_tts/  # pip package (`dora_tts`):
+src/flash_tts/  # pip package (`flash_tts`):
   __init__.py   # public API (OnnxBackend, TorchBackend, get_*_path)
-  cli/          # CLI entrypoint (`dora_tts.cli:main`), hub downloads, audio, textnorm, voices
+  cli/          # CLI entrypoint (`flash_tts.cli:main`), hub downloads, audio, textnorm, voices
   inference/    # Backend interface + ONNX and PyTorch runtimes (batch + streaming)
   models/       # Shared v0.3 model definitions (predictor + ConvNeXt source-filter vocoder)
 data/           # Dataset generation, alignment, feature extraction (repo only)

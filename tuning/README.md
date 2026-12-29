@@ -28,7 +28,7 @@ mkdir -p .local/dnsmos && curl -fL -o .local/dnsmos/sig_bak_ovr.onnx \
 .local/harness-venv/bin/python -m tuning.run check
 ```
 
-It also needs the local data in `out/vi/` and a checkpoint; set `DORA_TUNE_CKPT` and `DORA_TUNE_MANIFEST` to use others.
+It also needs the local data in `out/vi/` and a checkpoint; set `FLASH_TUNE_CKPT` and `FLASH_TUNE_MANIFEST` to use others.
 
 ## The unattended run
 

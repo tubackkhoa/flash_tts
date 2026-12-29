@@ -39,7 +39,7 @@ runs/
 *.ctts
 *.dll
 *.dylib
-src/dora_tts/_bin/
+src/flash_tts/_bin/
 
 # Local data
 /datasets/

@@ -2,7 +2,7 @@ name: Auto release
 
 # Every push to main that touches src/ bumps the patch version, commits it,
 # tags vX.Y.Z and publishes through publish.yml. Bump minor/major yourself by
-# editing src/dora_tts/_version.py before pushing.
+# editing src/flash_tts/_version.py before pushing.
 
 on:
   push:
@@ -58,7 +58,7 @@ jobs:
             return 1
           }
 
-          VERSION_FILE="src/dora_tts/_version.py"
+          VERSION_FILE="src/flash_tts/_version.py"
           CURRENT=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' "$VERSION_FILE")
           LATEST_TAG=$(git tag --list 'v*.*.*' --sort=-v:refname | head -n 1)
 

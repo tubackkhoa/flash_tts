@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 import torch
 
-from dora_tts.models.v03 import DoraV03Predictor, DoraV03Vocoder
+from flash_tts.models.v03 import FlashV03Predictor, FlashV03Vocoder
 
 TINY_PRED = {
     "enc_dim": 16,
@@ -31,7 +31,7 @@ TINY_VOC = {
 
 
 def test_predictor_forward_shapes():
-    pred = DoraV03Predictor(TINY_PRED).eval()
+    pred = FlashV03Predictor(TINY_PRED).eval()
     ids = torch.randint(1, 170, (1, 8))
     spk = torch.zeros(1, dtype=torch.long)
 
@@ -59,7 +59,7 @@ def test_predictor_forward_shapes():
 
 def test_predictor_config_roundtrip():
     cfg = dict(TINY_PRED, n_mcep=12, n_bap=3, n_latent=4)
-    pred = DoraV03Predictor(cfg)
+    pred = FlashV03Predictor(cfg)
     out = pred.config()
     assert out["enc_dim"] == 16
     assert out["dec_dim"] == 16
@@ -69,7 +69,7 @@ def test_predictor_config_roundtrip():
 
 
 def test_vocoder_forward_shape():
-    voc = DoraV03Vocoder(TINY_VOC).eval()
+    voc = FlashV03Vocoder(TINY_VOC).eval()
     t = 10
     b = 1
     lat_dim = TINY_VOC["latent_dim"]
@@ -90,7 +90,7 @@ def test_vocoder_forward_shape():
 
 def _dense_ref_block_forward(block, x: torch.Tensor, mask: torch.Tensor | None, film: torch.Tensor | None):
     """Reference dense sliding-window XSA-SWA forward for exact parity checks."""
-    from dora_tts.models.v03.predictor import apply_rope
+    from flash_tts.models.v03.predictor import apply_rope
 
     bsz, seq_len, _ = x.shape
     device = x.device
@@ -138,7 +138,7 @@ def _dense_ref_block_forward(block, x: torch.Tensor, mask: torch.Tensor | None, 
 @pytest.mark.parametrize("with_mask", [False, True])
 def test_predictor_forward_and_stream_parity(seq_len: int, with_mask: bool):
     torch.manual_seed(17 + seq_len)
-    pred = DoraV03Predictor(TINY_PRED).eval()
+    pred = FlashV03Predictor(TINY_PRED).eval()
     x = torch.randn(1, seq_len, pred.dec_dim) * 0.2
     mask = None
     if with_mask:
@@ -176,7 +176,7 @@ def test_predictor_forward_and_stream_parity(seq_len: int, with_mask: bool):
 @pytest.mark.parametrize("seq_len", [1, 8, 60, 128, 300, 800])
 def test_vocoder_forward_stream_parity(seq_len: int):
     torch.manual_seed(42 + seq_len)
-    voc = DoraV03Vocoder(TINY_VOC).eval()
+    voc = FlashV03Vocoder(TINY_VOC).eval()
     lat_dim = TINY_VOC["latent_dim"]
     lf0 = torch.randn(1, seq_len) * 0.1 + 5.0
     voi = torch.rand(1, seq_len)

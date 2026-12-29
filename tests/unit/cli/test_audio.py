@@ -5,8 +5,8 @@ import wave
 import numpy as np
 import pytest
 
-from dora_tts.cli.audio import save_wav
-from dora_tts.cli._cli import _stream_chunks
+from flash_tts.cli.audio import save_wav
+from flash_tts.cli._cli import _stream_chunks
 
 
 def test_save_wav_roundtrip(tmp_path, fake_wav):
@@ -41,7 +41,7 @@ def test_stream_chunks_saves(tmp_path, fake_wav):
 def test_play_audio_no_backend_raises(monkeypatch, fake_wav):
     import sys
 
-    import dora_tts.cli.audio as audio_mod
+    import flash_tts.cli.audio as audio_mod
 
     # Force sounddevice import to fail and disable system players.
     monkeypatch.setitem(sys.modules, "sounddevice", None)

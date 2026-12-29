@@ -5,8 +5,8 @@ import pytest
 
 torch = pytest.importorskip("torch")
 
-from dora_tts.inference.torch import TorchBackend
-from dora_tts.cli.hub import get_pt_model_path
+from flash_tts.inference.torch import TorchBackend
+from flash_tts.cli.hub import get_pt_model_path
 
 
 @pytest.fixture(scope="module")

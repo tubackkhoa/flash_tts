@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # Assemble the static web tester into out/web from a scripts/export_ctts.py directory.
-# Usage: scripts/build_web.sh runs/dora/ctts
+# Usage: scripts/build_web.sh runs/flash/ctts
 # Run scripts/build_engine_web.sh first.
 # Uses the Vietnamese + English phonemizer from scripts/build_uccharan_web.sh when out/uccharan_web exists.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 EXPORT="${1:?export directory}"; SITE=out/web; OUT=$SITE/new; NPM=out/web_npm; UCC=1.2.2
-[ -f out/engine_web/dora_engine.wasm ] || { echo "run scripts/build_engine_web.sh first" >&2; exit 1; }
+[ -f out/engine_web/flash_engine.wasm ] || { echo "run scripts/build_engine_web.sh first" >&2; exit 1; }
 if [ ! -d $NPM/node_modules/uccharan ]; then
   mkdir -p $NPM && (cd $NPM && npm init -y >/dev/null && npm install --silent --ignore-scripts uccharan@$UCC)
 fi
 rm -rf $SITE; mkdir -p $OUT/model/voices $OUT/vendor/engine $OUT/vendor/uccharan/{dist,data}
 cp web/*.js $OUT/
-cp out/engine_web/* $OUT/vendor/engine/
+cp out/engine_web/{flash_engine.mjs,flash_engine.wasm,chotu_wasm.js} $OUT/vendor/engine/
 U=$NPM/node_modules/uccharan
 cp $U/{index.js,packs.js,LICENSE,NOTICE} $OUT/vendor/uccharan/
 cp $U/dist/uccharan_wasm.js $U/dist/uccharan_wasm_bg.wasm $OUT/vendor/uccharan/dist/

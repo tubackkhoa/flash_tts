@@ -34,7 +34,7 @@ def _load_lib(lib_path: Path | None = None) -> ctypes.CDLL:
     path = Path(lib_path) if lib_path else find_ctts_library()
     if path is None or not path.is_file():
         raise FileNotFoundError(
-            "Chotu .ctts native library not found. Expected inside src/dora_tts/_bin/."
+            "Chotu .ctts native library not found. Expected inside src/flash_tts/_bin/."
         )
     lib = ctypes.CDLL(str(path))
     lib.ctts_last_error.argtypes = []
@@ -107,7 +107,7 @@ class CttsBackend(Backend):
 
             def _warm_g2p() -> None:
                 try:
-                    from dora_tts.cli.textnorm import _get_g2p, _load_vocab
+                    from flash_tts.cli.textnorm import _get_g2p, _load_vocab
 
                     _load_vocab(vocab_str)
                     _get_g2p(british)("hello")
@@ -152,7 +152,7 @@ class CttsBackend(Backend):
         return out
 
     def _encode_text(self, text: str, voice: str) -> list[int]:
-        from dora_tts.cli.textnorm import text_to_phoneme_ids
+        from flash_tts.cli.textnorm import text_to_phoneme_ids
 
         return text_to_phoneme_ids(text, self.vocab_path, voice)
 

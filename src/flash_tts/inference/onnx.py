@@ -7,9 +7,9 @@ import numpy as np
 
 from .base import Backend
 from .speaker import SpeakerTuning
-from dora_tts.cli.config import SAMPLE_RATE
-from dora_tts.cli.textnorm import text_to_phoneme_ids
-from dora_tts.cli.voices import load_voice
+from flash_tts.cli.config import SAMPLE_RATE
+from flash_tts.cli.textnorm import text_to_phoneme_ids
+from flash_tts.cli.voices import load_voice
 
 _FIXED_INPUTS = {"phoneme_chunk", "voice_vec", "commit_len", "style"}
 
@@ -29,7 +29,7 @@ def _require_ort():
 
 
 class OnnxBackend(Backend):
-    """ONNX Runtime backend for Dora-TTS v0.3 (streaming-chunked inference)."""
+    """ONNX Runtime backend for Flash-TTS v0.3 (streaming-chunked inference)."""
 
     def __init__(
         self,
@@ -139,7 +139,7 @@ class OnnxBackend(Backend):
     def synthesize(self, text: str, voice: str, **kwargs) -> np.ndarray:
         """Speak ``text``. ``voice_path`` is required. Optional: ``speed`` (0.5 to 2), ``pitch`` in
         semitones (-12 to 12), ``pitch_range`` (0 flat, 1 as trained, 2 lively) and ``speaker``,
-        a preset of :mod:`dora_tts.inference.speaker` for the loudspeaker it plays on."""
+        a preset of :mod:`flash_tts.inference.speaker` for the loudspeaker it plays on."""
         ids, voice_vec = self._prepare(text, voice, kwargs)
         chunks = list(self._synth_ids(ids, voice_vec, **_how(kwargs)))
         if not chunks:

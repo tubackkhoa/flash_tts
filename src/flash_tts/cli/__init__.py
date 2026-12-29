@@ -1,4 +1,4 @@
-"""Dora-TTS: small, fast, streaming text-to-speech."""
+"""Flash-TTS: small, fast, streaming text-to-speech."""
 
 from .._version import __version__
 

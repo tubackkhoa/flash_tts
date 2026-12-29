@@ -1,4 +1,4 @@
-"""80 Hz acoustic feature extraction for Dora-TTS v0.3 (repo-only).
+"""80 Hz acoustic feature extraction for Flash-TTS v0.3 (repo-only).
 
 Ported from the v0.3.4 data-prep DSP:
   - 24 kHz mono, n_fft=1024, hop=300 (80 Hz frames), sqrt raised-cosine analysis window

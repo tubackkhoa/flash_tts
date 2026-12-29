@@ -15,14 +15,14 @@ from pathlib import Path
 
 import torch
 
-from dora_tts.models.v03 import DoraV03Predictor, DoraV03Vocoder
+from flash_tts.models.v03 import FlashV03Predictor, FlashV03Vocoder
 
 
 def widen_predictor(state: dict, cfg: dict, enc_layers: int, dec_layers: int) -> tuple[dict, dict]:
     """The same predictor with that many sets of weights per block. ``state`` must have one set."""
     if any(cfg.get(k, 1) != 1 for k in ("enc_layers", "dec_layers")):
         raise ValueError("this predictor already has several sets of weights")
-    model = DoraV03Predictor({**cfg, "enc_layers": enc_layers, "dec_layers": dec_layers})
+    model = FlashV03Predictor({**cfg, "enc_layers": enc_layers, "dec_layers": dec_layers})
     missing, unexpected = model.load_state_dict(state, strict=False)
     if unexpected or any(".more." not in k for k in missing):
         raise ValueError(f"not a v0.3 predictor: missing {missing}, unexpected {unexpected}")
@@ -34,7 +34,7 @@ def widen_predictor(state: dict, cfg: dict, enc_layers: int, dec_layers: int) ->
 
 def widen_vocoder(state: dict, cfg: dict, mid_dim: int, head_mid: int) -> tuple[dict, dict]:
     """The same vocoder with wider hidden layers in its blocks and before its output."""
-    model = DoraV03Vocoder({**cfg, "mid_dim": mid_dim, "head_mid": head_mid})
+    model = FlashV03Vocoder({**cfg, "mid_dim": mid_dim, "head_mid": head_mid})
     new = model.state_dict()  # freshly initialized, so new units differ from each other
     for name, old in state.items():
         value = new[name]

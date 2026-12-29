@@ -40,7 +40,7 @@ def _read_vocab(vocab_path: str, changed: int) -> dict[str, int]:  # `changed` r
 
 
 def text_to_phoneme_ids(text: str, vocab_path: str | Path, voice: str) -> list[int]:
-    """Convert text to Dora v0.3 phoneme IDs (BOS + phonemes + EOS)."""
+    """Convert text to Flash v0.3 phoneme IDs (BOS + phonemes + EOS)."""
     text = " ".join(text.strip().split())
     if not text:
         raise ValueError("Text is empty.")

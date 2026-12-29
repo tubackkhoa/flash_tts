@@ -11,7 +11,7 @@ from typing import Iterable, Iterator
 from . import __version__
 from .audio import play_audio, save_wav
 from .config import CTTS_FILES, DEFAULT_PT_FILE, DEFAULT_VOICE, ONNX_FILES, SAMPLE_RATE, VERSION, VOICES
-from dora_tts.inference.speaker import PRESETS
+from flash_tts.inference.speaker import PRESETS
 from .hub import (
     get_ctts_model_path,
     get_ctts_voice_path,
@@ -132,8 +132,8 @@ class RunStats:
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="dora-tts", description="Dora-TTS v0.3 CLI")
-    p.add_argument("--version", action="version", version=f"dora-tts {__version__} ({VERSION})")
+    p = argparse.ArgumentParser(prog="flash-tts", description="Flash-TTS v0.3 CLI")
+    p.add_argument("--version", action="version", version=f"flash-tts {__version__} ({VERSION})")
     sub = p.add_subparsers(dest="command", required=True)
 
     def add_common(sp: argparse.ArgumentParser) -> None:
@@ -191,7 +191,7 @@ def _pick_backend(name: str, device: str = "auto") -> str:
     if _resolve_device(device) in ("cuda", "mps"):
         return "pt"
     try:
-        from dora_tts.inference.ctts import find_ctts_library
+        from flash_tts.inference.ctts import find_ctts_library
 
         if find_ctts_library() is not None:
             return "ctts"
@@ -243,7 +243,7 @@ def _how(args: argparse.Namespace, backend_name: str) -> dict:
 
 def _load_backend(args: argparse.Namespace):
     if args.model:
-        from dora_tts.inference.onnx import OnnxBackend
+        from flash_tts.inference.onnx import OnnxBackend
 
         return "onnx", OnnxBackend(model_path=args.model, vocab_path=args.vocab, sample_rate=SAMPLE_RATE)
     if args.ctts_path:
@@ -254,7 +254,7 @@ def _load_backend(args: argparse.Namespace):
         backend = _pick_backend(args.backend, args.device)
     vocab_path = args.vocab or get_vocab_path()
     if backend == "ctts":
-        from dora_tts.inference.ctts import CttsBackend
+        from flash_tts.inference.ctts import CttsBackend
 
         model_path = args.ctts_path or get_ctts_model_path(args.ctts_model)
         return backend, CttsBackend(
@@ -264,12 +264,12 @@ def _load_backend(args: argparse.Namespace):
             num_threads=args.threads,
         )
     if backend == "onnx":
-        from dora_tts.inference.onnx import OnnxBackend
+        from flash_tts.inference.onnx import OnnxBackend
 
         model_path = get_onnx_model_path(args.onnx_model)
         return backend, OnnxBackend(model_path=model_path, vocab_path=vocab_path, sample_rate=SAMPLE_RATE)
     if backend == "pt":
-        from dora_tts.inference.torch import TorchBackend
+        from flash_tts.inference.torch import TorchBackend
 
         model_path = get_pt_model_path()
         device = _resolve_device(args.device)
@@ -390,7 +390,7 @@ def main(argv: list[str] | None = None) -> int:
         voice_path = get_voice_path(args.voice)
     vocab_path = args.vocab or get_vocab_path()
     if args.log != "quiet":
-        print(f"[dora-tts] version={VERSION} backend={backend_name} voice={args.voice}", file=sys.stderr)
+        print(f"[flash-tts] version={VERSION} backend={backend_name} voice={args.voice}", file=sys.stderr)
 
     # Warm up G2P once only for non-ctts backends (ctts uses first-phrase streaming G2P!).
     if backend_name != "ctts":

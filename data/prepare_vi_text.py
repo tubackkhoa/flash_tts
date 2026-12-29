@@ -14,8 +14,8 @@ import random
 import re
 from pathlib import Path
 
-from dora_tts.cli.hub import get_vocab_path
-from dora_tts.cli.vi_g2p import (
+from flash_tts.cli.hub import get_vocab_path
+from flash_tts.cli.vi_g2p import (
     VI_EXTRA_VOCAB,
     is_english_word,
     normalize_vi,
