@@ -1,0 +1,213 @@
+name: Publish to npm
+
+# Mirrors auto-release.yml + publish.yml for the JS/Wasm package in js/.
+# Trusted publishing (OIDC) only: credentials are scoped per job —
+# `resolve` may write repo contents (version bump + tag), `build` is
+# read-only and runs untrusted install/build/test steps, `publish` holds
+# the short-lived npm OIDC token and nothing else.
+#
+# Requires npm Trusted Publishing configured on npmjs.com for "chotu-tts":
+# GitHub Actions, owner KingNish24, repository chotu-tts, workflow
+# publish-npm.yml, environment blank, "Allow npm publish" enabled.
+
+on:
+  # Manual only in this fork: `chotu-tts` on npm belongs to the original project.
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Bump patch version before publishing if not already ahead of npm (true/false)"
+        required: false
+        default: "true"
+        type: string
+
+concurrency:
+  group: publish-npm
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  resolve:
+    name: Resolve ref and bump version if needed
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      ref: ${{ steps.ver.outputs.ref }}
+      tag: ${{ steps.ver.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Bump version if js/package.json is not ahead of npm
+        id: ver
+        shell: bash
+        env:
+          DO_BUMP: ${{ inputs.bump || 'true' }}
+        run: |
+          set -euo pipefail
+          CURRENT=$(node -p "require('./js/package.json').version")
+          PUBLISHED=$(npm view chotu-tts version 2>/dev/null || echo "")
+          echo "Current js/package.json: $CURRENT | npm latest: ${PUBLISHED:-none}"
+
+          # ver_le A B: true when A <= B (dotted-version ordering).
+          ver_le() {
+            [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n 1)" = "$1" ]
+          }
+
+          # Push HEAD:main, rebasing onto any bump commit a concurrent
+          # workflow (auto-release) landed in the meantime. Callers create
+          # the release tag only after this succeeds, so the tag points at
+          # the rebased commit that actually landed on main.
+          push_main_with_retry() {
+            local attempt
+            for attempt in 1 2 3 4 5; do
+              if git push origin HEAD:main; then
+                return 0
+              fi
+              echo "::warning::push rejected (attempt $attempt/5); fetching and rebasing onto origin/main..."
+              git fetch origin main
+              git rebase origin/main
+              sleep $((attempt * 2))
+            done
+            echo "::error::failed to push bump commit after 5 attempts"
+            return 1
+          }
+
+          REF="${{ github.sha }}"
+          TAG=""
+          if [ -n "$PUBLISHED" ] && ver_le "$CURRENT" "$PUBLISHED"; then
+            if [ "$DO_BUMP" != "true" ]; then
+              echo "::error::js/package.json ($CURRENT) is not ahead of npm latest ($PUBLISHED). Bump it manually, or dispatch with bump=true."
+              exit 1
+            fi
+            # Publish published+1 patch, even when the repo version fell
+            # behind npm (re-running an old SHA, manual publish, ...).
+            MAJOR=$(echo "$PUBLISHED" | cut -d. -f1)
+            MINOR=$(echo "$PUBLISHED" | cut -d. -f2)
+            PATCH=$(echo "$PUBLISHED" | cut -d. -f3)
+            NEW_VER="$MAJOR.$MINOR.$((PATCH + 1))"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            (cd js && npm version "$NEW_VER" --no-git-tag-version)
+            git add js/package.json js/package-lock.json
+            git commit -m "chore(release-js): v$NEW_VER"
+            push_main_with_retry
+            git tag "js-v$NEW_VER"
+            git push origin "js-v$NEW_VER"
+            REF=$(git rev-parse HEAD)
+            TAG="js-v$NEW_VER"
+            CURRENT="$NEW_VER"
+          fi
+
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Publishing version: $CURRENT (tag: ${TAG:-none}) from ref $REF"
+
+  build:
+    name: Build Wasm, test, and pack
+    needs: resolve
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Set up Emscripten (emsdk)
+        uses: mymindstorm/setup-emsdk@v14
+
+      - name: Build Wasm (base SIMD128 + relaxed-SIMD)
+        run: node js/scripts/build-wasm.mjs
+
+      # The end-to-end test needs a .ctts model + voice (local training
+      # outputs, not in git). Fetch them so the Wasm build is exercised
+      # before publishing.
+      - name: Download .ctts model and voice for end-to-end test
+        run: |
+          mkdir -p outputs/ctts/voices
+          curl -L --fail -o outputs/ctts/chotu_v0_3_int8.ctts \
+            "https://huggingface.co/KingNish/Chotu-TTS-v0.3/resolve/main/chotu_v0_3_int8.ctts"
+          curl -L --fail -o outputs/ctts/voices/af_bella.bin \
+            "https://huggingface.co/KingNish/Chotu-TTS-v0.3/resolve/main/voices_ctts/af_bella.bin"
+
+      - name: Install JS dependencies and run tests
+        working-directory: js
+        run: |
+          npm ci
+          npm test
+
+      - name: Pack tarball
+        working-directory: js
+        run: npm pack
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-tarball
+          path: js/*.tgz
+          if-no-files-found: error
+
+  publish:
+    name: Publish to npm (Trusted Publishing)
+    needs: [resolve, build]
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-tarball
+          path: dist
+
+      # The npm CLI detects the GitHub OIDC identity and exchanges it
+      # automatically; provenance is generated automatically. No token.
+      # Publish the extracted tarball folder, not the .tgz path: npm
+      # misinterprets `npm publish dist/*.tgz` as a git repository spec
+      # (tries ls-remote on github.com/dist/<tarball> and fails).
+      - name: Publish to npm
+        run: |
+          mkdir -p publish
+          tar -xzf dist/*.tgz -C publish --strip-components=1
+          npm publish ./publish --access public
+
+  release:
+    name: GitHub release
+    needs: [resolve, publish]
+    if: needs.resolve.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-tarball
+          path: dist
+
+      - name: Create GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.resolve.outputs.tag }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" dist/* --verify-tag --generate-notes --title "$TAG" --repo "$GITHUB_REPOSITORY"
+          fi

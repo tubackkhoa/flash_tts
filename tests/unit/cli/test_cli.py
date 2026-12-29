@@ -95,3 +95,14 @@ def test_package_metadata():
     console = [e for e in eps.select(group="console_scripts") if e.name == "dora-tts"]
     assert console, "console script 'dora-tts' not installed"
     assert console[0].value == "dora_tts.cli:main"
+
+
+def test_speaking_options_pick_onnx(monkeypatch):
+    import dora_tts.cli._cli as cli
+    import dora_tts.inference.onnx as onnx
+
+    monkeypatch.setattr(cli, "_pick_backend", lambda *a: "ctts")
+    monkeypatch.setattr(cli, "get_onnx_model_path", lambda name: "m.onnx")
+    monkeypatch.setattr(onnx, "OnnxBackend", lambda **kw: kw)
+    args = cli._build_parser().parse_args(["synth", "hi", "--pitch", "1", "--vocab", "v.json"])
+    assert cli._load_backend(args) == ("onnx", {"model_path": "m.onnx", "vocab_path": "v.json", "sample_rate": 24000})

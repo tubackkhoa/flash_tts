@@ -5,12 +5,12 @@ build-backend = "hatchling.build"
 [project]
 name = "dora-tts"
 dynamic = ["version"]
-description = "Dora-TTS v0.3: small, fast, streaming text-to-speech (ONNX + PyTorch)."
+description = "Dora-TTS v0.3: small, fast, streaming text-to-speech (ONNX + PyTorch, optional C++ engine)."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
 authors = [{ name = "KingNish" }]
-keywords = ["tts", "text-to-speech", "streaming", "onnx", "pytorch", "edge-ai"]
+keywords = ["tts", "text-to-speech", "streaming", "ctts", "wasm", "onnx", "pytorch", "edge-ai"]
 classifiers = [
   "License :: OSI Approved :: Apache Software License",
   "Programming Language :: Python :: 3",
@@ -18,26 +18,26 @@ classifiers = [
   "Topic :: Multimedia :: Sound/Audio :: Speech",
 ]
 dependencies = [
-  "numpy>=1.26",
-  "huggingface_hub>=0.24",
+  "uccharan>=1.2.2",
 ]
 
 [project.optional-dependencies]
-onnx = ["onnxruntime>=1.18", "uccharan>=1.2.2", "sounddevice>=0.4.6"]
-torch = ["torch>=2.2", "uccharan>=1.2.2", "sounddevice>=0.4.6"]
-play = ["sounddevice>=0.4.6"]
-data = ["soundfile>=0.12", "kokoro>=0.9", "tqdm>=4.66"]
-export = ["onnx>=1.16", "onnxruntime>=1.18", "torch>=2.2", "uccharan>=1.2.2"]
+onnx = ["onnxruntime>=1.18", "numpy>=1.26", "huggingface_hub>=0.24", "sounddevice>=0.4.6"]
+torch = ["torch>=2.2", "numpy>=1.26", "huggingface_hub>=0.24", "sounddevice>=0.4.6"]
+play = ["sounddevice>=0.4.6", "numpy>=1.26"]
+data = ["soundfile>=0.12", "numpy>=1.26", "kokoro>=0.9", "tqdm>=4.66"]
+export = ["onnx>=1.16", "onnxruntime>=1.18", "torch>=2.2", "numpy>=1.26", "huggingface_hub>=0.24"]
 all = [
   "onnx>=1.16",
   "onnxruntime>=1.18",
   "torch>=2.2",
+  "numpy>=1.26",
+  "huggingface_hub>=0.24",
   "sounddevice>=0.4.6",
-  "uccharan>=1.2.2",
   "soundfile>=0.12",
   "kokoro>=0.9",
 ]
-dev = ["pytest>=8.0", "ruff>=0.6", "onnx>=1.16"]
+dev = ["pytest>=8.0", "ruff>=0.6", "onnx>=1.16", "numpy>=1.26"]
 
 [project.scripts]
 dora-tts = "dora_tts.cli:main"
@@ -50,6 +50,11 @@ path = "src/dora_tts/_version.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/dora_tts"]
+artifacts = [
+  "src/dora_tts/_bin/*.dll",
+  "src/dora_tts/_bin/*.so",
+  "src/dora_tts/_bin/*.dylib",
+]
 
 [tool.ruff]
 line-length = 100

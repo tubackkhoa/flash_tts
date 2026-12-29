@@ -21,19 +21,24 @@ def test_resolve_voice_file():
     assert resolve_voice_file("af_bella.bin") == "voices/af_bella.bin"
 
 
-def test_fetch_file_mocked(tmp_path, monkeypatch):
+def test_fetch_file_downloads_once(tmp_path, monkeypatch):
+    import io
+
     import dora_tts.cli.hub as hub
 
-    calls = {}
+    urls = []
 
-    def fake_download(repo_id, filename, revision=None):
-        calls.update(repo_id=repo_id, filename=filename, revision=revision)
-        return str(tmp_path / filename)
+    def fake_urlopen(req, timeout):
+        urls.append(req.full_url)
+        return io.BytesIO(b"voice")
 
-    monkeypatch.setattr(hub, "hf_hub_download", fake_download)
-    out = hub.fetch_file("voices/af_bella.bin", repo_id="some/repo")
-    assert out.name == "af_bella.bin"
-    assert calls == {"repo_id": "some/repo", "filename": "voices/af_bella.bin", "revision": None}
+    monkeypatch.setenv("CHOTU_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setenv("HF_HOME", str(tmp_path / "hf"))
+    monkeypatch.setattr(hub.urllib.request, "urlopen", fake_urlopen)
+    for _ in range(2):
+        out = hub.fetch_file("voices/af_bella.bin", repo_id="some/repo")
+        assert out.name == "af_bella.bin" and out.read_bytes() == b"voice"
+    assert urls == ["https://huggingface.co/some/repo/resolve/main/voices/af_bella.bin"]
 
 
 def test_load_voice_wrong_size_raises(tmp_path):

@@ -30,13 +30,22 @@ def _get_g2p(british: bool):
     return phonemize
 
 
+def _load_vocab(vocab_path: str | Path) -> dict[str, int]:
+    return _read_vocab(str(vocab_path), Path(vocab_path).stat().st_mtime_ns)
+
+
+@lru_cache(maxsize=4)
+def _read_vocab(vocab_path: str, changed: int) -> dict[str, int]:  # `changed` rereads an edited file
+    return json.loads(Path(vocab_path).read_text(encoding="utf-8"))
+
+
 def text_to_phoneme_ids(text: str, vocab_path: str | Path, voice: str) -> list[int]:
     """Convert text to Dora v0.3 phoneme IDs (BOS + phonemes + EOS)."""
     text = " ".join(text.strip().split())
     if not text:
         raise ValueError("Text is empty.")
 
-    vocab = json.loads(Path(vocab_path).read_text(encoding="utf-8"))
+    vocab = _load_vocab(vocab_path)
     if is_vietnamese_voice(voice):
         if "ɗ" not in vocab:
             raise ValueError("Vietnamese voices need the vocab.json exported with the Vietnamese model.")

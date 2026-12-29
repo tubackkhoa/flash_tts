@@ -36,7 +36,14 @@ runs/
 *.ckpt
 *.onnx
 *.bin
+*.ctts
+*.dll
+*.dylib
+src/dora_tts/_bin/
 
 # Local data
 /datasets/
 .local/
+
+# JS
+node_modules/

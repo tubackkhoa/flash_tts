@@ -54,6 +54,16 @@ pip install -e ".[onnx]"    # ONNX backend (recommended for CPU/edge)
 pip install -e ".[torch]"   # PyTorch backend
 ```
 
+On Linux, live playback also needs the PortAudio system library, which `pip` does not install:
+
+```bash
+sudo apt install libportaudio2  # Debian/Ubuntu
+```
+
+Without it, `import sounddevice` fails with `PortAudio library not found`, and `dora-tts stream` waits for the full audio before playing it through a system player such as `aplay`.
+
+The original project's C++ engine (`native/ctts_engine.cpp`, `--backend ctts`) is included and is not built by default. It joins frames without `--smooth-joins`, so the Vietnamese voice buzzes more with it, and it has no speaking controls. Use ONNX for that voice.
+
 ## CLI Quickstart
 
 ```bash
