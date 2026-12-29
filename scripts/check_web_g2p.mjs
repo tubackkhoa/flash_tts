@@ -1,7 +1,9 @@
 // Compare the browser phonemizer with the phonemes used in training.
 // Usage: node scripts/check_web_g2p.mjs out/vi/text.jsonl [count]
 import { readFileSync } from "node:fs";
-import { loadG2p, phonemizeVi, regionOf } from "../out/web/vi_g2p.js";
+const site = new URL("../out/web/", import.meta.url);
+const version = JSON.parse(readFileSync(new URL("version.json", site)));
+const { loadG2p, phonemizeVi, regionOf } = await import(new URL(`${version}/vi_g2p.js`, site));
 await loadG2p();
 const rows = readFileSync(process.argv[2], "utf8").trim().split("\n").slice(0, +(process.argv[3] ?? 2000)).map(JSON.parse);
 let bad = 0;

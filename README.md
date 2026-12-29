@@ -64,7 +64,7 @@ Without it, `import sounddevice` fails with `PortAudio library not found`, and `
 
 The C++ engine (`native/ctts_engine.cpp`, from the original project) runs the web page and is not built by default elsewhere. A model exported with `scripts/export_ctts.py --smooth-joins` sounds the same in it as in ONNX; without that flag the Vietnamese voice buzzes more. `--speed`, `--pitch`, `--pitch-range` and `--speaker` still need ONNX in Python.
 
-To build the web page: `scripts/build_engine_web.sh` (needs Emscripten), then `scripts/export_ctts.py --ckpt MODEL.pt --vocab vocab.json --out-dir DIR --voices NAME --smooth-joins`, then `scripts/build_web.sh DIR`. The page is in `out/web`.
+To build the web page: `scripts/build_engine_web.sh` (needs Emscripten), then `scripts/export_ctts.py --ckpt MODEL.pt --vocab vocab.json --out-dir DIR --voices NAME --smooth-joins`, then `scripts/build_web.sh DIR`. The page is in `out/web`. Each build gets its own folder name, and the page moves to a newer release by itself, so nobody has to clear the browser cache.
 
 ## CLI Quickstart
 

@@ -22,7 +22,7 @@ async function boot() {
     import("./vendor/engine/dora_engine.mjs"),
     import("./vendor/engine/chotu_wasm.js"),
     g2p.then((m) => m.loadG2p()),
-    fetch("./model/vocab.json").then((r) => r.json()),
+    fetch(new URL("./model/vocab.json", import.meta.url)).then((r) => r.json()),
     wasm, model, // so a failed download is reported here
   ]);
   vocab = v;

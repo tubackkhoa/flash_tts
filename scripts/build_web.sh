@@ -5,13 +5,13 @@
 # Uses the Vietnamese + English phonemizer from scripts/build_uccharan_web.sh when out/uccharan_web exists.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-EXPORT="${1:?export directory}"; OUT=out/web; NPM=out/web_npm; UCC=1.2.2
+EXPORT="${1:?export directory}"; SITE=out/web; OUT=$SITE/new; NPM=out/web_npm; UCC=1.2.2
 [ -f out/engine_web/dora_engine.wasm ] || { echo "run scripts/build_engine_web.sh first" >&2; exit 1; }
 if [ ! -d $NPM/node_modules/uccharan ]; then
   mkdir -p $NPM && (cd $NPM && npm init -y >/dev/null && npm install --silent --ignore-scripts uccharan@$UCC)
 fi
-rm -rf $OUT; mkdir -p $OUT/model/voices $OUT/vendor/engine $OUT/vendor/uccharan/{dist,data}
-cp web/*.html web/*.js $OUT/
+rm -rf $SITE; mkdir -p $OUT/model/voices $OUT/vendor/engine $OUT/vendor/uccharan/{dist,data}
+cp web/*.js $OUT/
 cp out/engine_web/* $OUT/vendor/engine/
 U=$NPM/node_modules/uccharan
 cp $U/{index.js,packs.js,LICENSE,NOTICE} $OUT/vendor/uccharan/
@@ -39,5 +39,10 @@ for i, f in enumerate(bins):
 PY
 echo '{"type":"module"}' > $OUT/package.json  # lets node run the phonemizer check
 cp LICENSE $OUT/; cp web/THIRD_PARTY.txt $OUT/
-touch $OUT/.nojekyll
-du -sh $OUT | cut -f1
+# Name the folder after its contents: a new release has new addresses, so no browser cache can hold it back.
+V=$(cd $OUT && { find . -type f | LC_ALL=C sort | xargs shasum -a 256; cat "$OLDPWD/web/index.html"; } | shasum -a 256 | cut -c1-10)
+mv $OUT "$SITE/$V"
+sed "s/__VERSION__/$V/" web/index.html > $SITE/index.html
+echo "\"$V\"" > $SITE/version.json
+cp LICENSE $SITE/; touch $SITE/.nojekyll
+echo "$V $(du -sh $SITE | cut -f1)"

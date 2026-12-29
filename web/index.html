@@ -66,6 +66,19 @@ footer { margin-top:40px; font-size:15px; color:var(--dim); } a { color:inherit;
   </div>
   <footer>Dữ liệu huấn luyện là giọng tổng hợp từ <a href="https://github.com/pnnbao97/VieNeu-TTS">VieNeu-TTS</a>. Dựa trên <a href="https://github.com/KingNish24/chotu-tts">Chotu-TTS</a>. Giấy phép Apache-2.0.</footer>
 </main>
-<script type="module" src="./app.js"></script>
+<script type="module">
+// Each release sits in its own folder, so a cached file of an old one is never mixed in. Browsers may
+// still keep this page for a while: ask for the newest release first, and if it is another, load that page.
+const MINE = "__VERSION__", url = new URL(location);
+const newest = await fetch(`./version.json?t=${Date.now()}`, { cache: "no-store" }).then((r) => r.json()).catch(() => MINE);
+if (newest !== MINE && url.searchParams.get("v") !== newest) {
+  url.searchParams.set("v", newest);
+  location.replace(url);
+} else {
+  url.searchParams.delete("v");
+  history.replaceState(null, "", url);
+  await import(`./${MINE}/app.js`);
+}
+</script>
 </body>
 </html>

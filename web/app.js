@@ -1,7 +1,7 @@
 const $ = (id) => document.getElementById(id);
 const RATE = 24000;
 const LEAD = 0.12; // seconds of head start before the first sound
-const worker = new Worker("./worker.js", { type: "module" });
+const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
 let ctx, playAt = 0, job = 0, chunks = [], sources = [];
 
 const CONTROLS = ["speed", "pitch", "range"];
@@ -9,7 +9,7 @@ const SHOW = {
   speed: (x) => `${x.toFixed(2)}x`, pitch: (x) => (x > 0 ? `+${x}` : `${x}`), range: (x) => `${Math.round(x * 100)}%`,
 };
 const status = (t) => ($("status").textContent = t);
-const voices = await (await fetch("./model/voices.json")).json();
+const voices = await (await fetch(new URL("./model/voices.json", import.meta.url))).json();
 $("voice").append(...voices.map((v) => new Option(v.label, v.id)));
 $("voiceRow").hidden = voices.length < 2;
 for (const b of document.querySelectorAll("[data-text]"))
@@ -100,6 +100,24 @@ for (const id of CONTROLS) {
 $("reset").onclick = () => {
   for (const id of CONTROLS) { $(id).value = $(id).defaultValue; $(id).oninput(); }
 };
+
+// Coming back to a tab left open: move to a newer release, unless it is speaking, and keep what was typed.
+const VERSION = new URL(".", import.meta.url).pathname.split("/").at(-2);
+const FIELDS = ["text", ...CONTROLS];
+document.addEventListener("visibilitychange", async () => {
+  if (document.hidden) return;
+  const newest = await fetch(`./version.json?t=${Date.now()}`, { cache: "no-store" }).then((r) => r.json()).catch(() => VERSION);
+  if (newest === VERSION || (ctx && playAt > ctx.currentTime)) return;
+  const changed = FIELDS.filter((id) => $(id).value !== $(id).defaultValue).map((id) => [id, $(id).value]);
+  sessionStorage.setItem("kept", JSON.stringify(changed));
+  location.replace(`?v=${newest}`);
+});
+for (const [id, value] of JSON.parse(sessionStorage.getItem("kept") ?? "[]")) {
+  $(id).value = value;
+  $(id).oninput?.();
+}
+sessionStorage.removeItem("kept");
+
 $("speak").onclick = speak;
 $("stop").onclick = () => { stop(); status("Đã dừng."); };
 $("text").onkeydown = (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) speak(); };
