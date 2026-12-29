@@ -1,0 +1,88 @@
+// Runs phonemizer + model off the main thread and streams audio back.
+// Everything the first sentence needs starts downloading at once.
+const bytes = async (url) => {
+  const res = await fetch(new URL(url, import.meta.url));
+  if (!res.ok) throw new Error(`${url}: ${res.status}`);
+  return new Uint8Array(await res.arrayBuffer());
+};
+const g2p = import("./vi_g2p.js");
+g2p.catch(() => {}); // boot() reports it
+
+// Phonemes sent ahead of each piece. The text encoder looks 8 ahead (4 passes of 2) and the frame
+// decoder a few more; with fewer, a piece is spoken without the context the model was trained
+// with and words come out less clearly. The model skips frame work for phonemes this far ahead.
+const LOOKAHEAD = 16;
+let engine, vocab;
+const voices = {};
+let current = 0;
+
+async function boot() {
+  const wasm = bytes("./vendor/engine/dora_engine.wasm"), model = bytes("./model/model.ctts");
+  const [{ default: create }, { ChotuWasm }, , v] = await Promise.all([
+    import("./vendor/engine/dora_engine.mjs"),
+    import("./vendor/engine/chotu_wasm.js"),
+    g2p.then((m) => m.loadG2p()),
+    fetch(new URL("./model/vocab.json", import.meta.url)).then((r) => r.json()),
+    wasm, model, // so a failed download is reported here
+  ]);
+  vocab = v;
+  engine = await ChotuWasm.create(create, await model, null, { wasmBinary: await wasm });
+  engine.setWindows(60, 122); // the context the model was trained with
+}
+
+const loadVoice = (id) => (voices[id] ??= bytes(`./model/voices/${id}.bin`));
+
+const splitSentences = (t) =>
+  (t.match(/[^.!?…\n]+[.!?…]*/gu) ?? []).map((s) => s.trim()).filter((s) => /[\p{L}\p{N}]/u.test(s));
+
+async function speak({ job, text, voice, style }) {
+  const { phonemizeVi, regionOf, toIds } = await g2p;
+  const t0 = performance.now();
+  const vec = await loadVoice(voice);
+  let first = null, samples = 0, compute = 0;
+  const phonesOut = [];
+  for (const sentence of splitSentences(text.replace(/(\d)\.(?=\d)/g, "$1"))) {
+    const phones = await phonemizeVi(sentence, regionOf(voice));
+    phonesOut.push(phones);
+    const ids = toIds(phones, vocab);
+    if (job !== current) return;
+    // Set for every sentence: a newer request may have used the engine in between.
+    engine.loadVoice(vec);
+    engine.setStyle(...style); // speed, pitch in semitones, pitch range
+    engine.streamInit();
+    let pos = 0, chunk = 2;
+    while (pos < ids.length) {
+      if (job !== current) return;
+      const commit = Math.min(chunk, ids.length - pos);
+      const t = performance.now();
+      const audio = engine.streamStep(ids.slice(pos, pos + commit + LOOKAHEAD), commit);
+      compute += performance.now() - t;
+      first ??= performance.now() - t0;
+      samples += audio.length;
+      postMessage({ type: "audio", job, audio }, [audio.buffer]);
+      pos += commit;
+      chunk += 8;
+      await new Promise((r) => setTimeout(r)); // let a newer request interrupt
+    }
+  }
+  postMessage({ type: "done", job, first, compute, seconds: samples / 24000, phones: phonesOut.join(" ") });
+}
+
+onmessage = async ({ data }) => {
+  try {
+    if (data.type === "init") {
+      await boot();
+      postMessage({ type: "ready" });
+      // Fetch what the first sentence would otherwise wait for; English data stays on demand.
+      const { phonemizeVi, regionOf } = await g2p;
+      if (data.voice) await Promise.all([loadVoice(data.voice), phonemizeVi("xin chào", regionOf(data.voice))]).catch(() => {});
+    } else if (data.type === "stop") {
+      current = data.job;
+    } else {
+      current = data.job;
+      await speak(data);
+    }
+  } catch (e) {
+    postMessage({ type: "error", message: String(e?.message ?? e) });
+  }
+};

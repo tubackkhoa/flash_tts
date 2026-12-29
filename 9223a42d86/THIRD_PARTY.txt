@@ -1,5 +1,6 @@
-onnxruntime-web 1.31.1, MIT, Copyright (c) Microsoft Corporation, https://github.com/microsoft/onnxruntime
-The WebAssembly file may be a reduced build made with scripts/build_ort_web.sh.
+The speech engine (vendor/engine) is native/ctts_engine.cpp from Chotu-TTS, Apache-2.0, see LICENSE,
+https://github.com/KingNish24/chotu-tts, changed to join frames smoothly and to set speed and pitch.
+It is compiled with Emscripten, whose support code is MIT, Copyright (c) 2010-2014 Emscripten authors.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
