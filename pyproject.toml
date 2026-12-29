@@ -3,9 +3,9 @@ requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"
 
 [project]
-name = "chotu-tts"
+name = "dora-tts"
 dynamic = ["version"]
-description = "Chotu-TTS v0.3: small, fast, streaming text-to-speech (ONNX + PyTorch)."
+description = "Dora-TTS v0.3: small, fast, streaming text-to-speech (ONNX + PyTorch)."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
@@ -40,19 +40,16 @@ all = [
 dev = ["pytest>=8.0", "ruff>=0.6", "onnx>=1.16"]
 
 [project.scripts]
-chotu-tts = "chotu_tts.cli:main"
+dora-tts = "dora_tts.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/KingNish24/chotu-tts"
-Repository = "https://github.com/KingNish24/chotu-tts"
-HuggingFace = "https://huggingface.co/KingNish/Chotu-TTS-v0.3"
-Demo = "https://huggingface.co/spaces/KingNish/Chotu-TTS"
+"Based on" = "https://github.com/KingNish24/chotu-tts"
 
 [tool.hatch.version]
-path = "src/chotu_tts/_version.py"
+path = "src/dora_tts/_version.py"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/chotu_tts"]
+packages = ["src/dora_tts"]
 
 [tool.ruff]
 line-length = 100

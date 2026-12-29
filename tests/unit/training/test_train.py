@@ -179,9 +179,9 @@ TINY_PRED = {
 
 
 def test_stage1_scope_head_freezes_all_but_dur_head():
-    from chotu_tts.models.v03 import ChotuV03Predictor
+    from dora_tts.models.v03 import DoraV03Predictor
 
-    model = ChotuV03Predictor(TINY_PRED)
+    model = DoraV03Predictor(TINY_PRED)
     trainable = train_mod._apply_stage_freezing(model, 1, "head")
     assert trainable
     assert all(n.startswith("dur_head") for n in trainable)
@@ -189,9 +189,9 @@ def test_stage1_scope_head_freezes_all_but_dur_head():
 
 
 def test_stage1_scope_encoder_trains_duration_path():
-    from chotu_tts.models.v03 import ChotuV03Predictor
+    from dora_tts.models.v03 import DoraV03Predictor
 
-    model = ChotuV03Predictor(TINY_PRED)
+    model = DoraV03Predictor(TINY_PRED)
     trainable = train_mod._apply_stage_freezing(model, 1, "encoder")
     roots = {n.split(".")[0] for n in trainable}
     assert roots == {"emb", "encoder", "dur_head", "voice_table"}
@@ -199,9 +199,9 @@ def test_stage1_scope_encoder_trains_duration_path():
 
 
 def test_stage2_trains_predictor_decoder_path():
-    from chotu_tts.models.v03 import ChotuV03Predictor
+    from dora_tts.models.v03 import DoraV03Predictor
 
-    model = ChotuV03Predictor(TINY_PRED)
+    model = DoraV03Predictor(TINY_PRED)
     trainable = train_mod._apply_stage_freezing(model, 2)
     roots = {n.split(".")[0] for n in trainable}
     assert roots == {"dec_in", "dec_spk_proj", "dec_film", "decoder", "out_head"}
@@ -209,9 +209,9 @@ def test_stage2_trains_predictor_decoder_path():
 
 
 def test_stage3_freezes_voice_table_only():
-    from chotu_tts.models.v03 import ChotuV03Predictor
+    from dora_tts.models.v03 import DoraV03Predictor
 
-    model = ChotuV03Predictor(TINY_PRED)
+    model = DoraV03Predictor(TINY_PRED)
     trainable = train_mod._apply_stage_freezing(model, 3)
     assert not any(n.startswith("voice_table") for n in trainable)
     assert any(n.startswith("encoder") for n in trainable)

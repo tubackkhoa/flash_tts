@@ -5,8 +5,8 @@ import pytest
 torch = pytest.importorskip("torch")
 pytest.importorskip("onnx")
 
-from chotu_tts.models.v03 import ChotuV03Predictor, ChotuV03Vocoder  # noqa: E402
-from training.export_onnx import StreamingChotuV03TTS  # noqa: E402
+from dora_tts.models.v03 import DoraV03Predictor, DoraV03Vocoder  # noqa: E402
+from training.export_onnx import StreamingDoraV03TTS  # noqa: E402
 from training.smooth_vocoder import SmoothJoinVocoder  # noqa: E402
 
 T = 40
@@ -14,7 +14,7 @@ T = 40
 
 def _pair():
     torch.manual_seed(0)
-    plain, smooth = ChotuV03Vocoder().eval(), SmoothJoinVocoder().eval()
+    plain, smooth = DoraV03Vocoder().eval(), SmoothJoinVocoder().eval()
     smooth.load_state_dict(plain.state_dict())  # strict: the checkpoints are interchangeable
     return plain, smooth
 
@@ -41,7 +41,7 @@ def test_matches_the_exported_synthesis():
     mine = smooth(lf0, v, mcep, bap, lat, energy, spk)
     plain_out = plain(lf0, v, mcep, bap, lat, energy, spk)  # before the export wrapper trims this model
 
-    tts = StreamingChotuV03TTS(ChotuV03Predictor(), plain, smooth_joins=True).eval()
+    tts = StreamingDoraV03TTS(DoraV03Predictor(), plain, smooth_joins=True).eval()
     stem, conv, phase, tail, pos, f0_prev = tts.init_states()[4:]
     feat = torch.cat([((lf0 - 5.2) * 2.5)[..., None], v[..., None], mcep * 0.25, bap, lat, energy[..., None]], -1)
     halo = torch.nn.functional.pad(feat.transpose(1, 2), (0, 1))

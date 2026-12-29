@@ -1,4 +1,4 @@
-"""Minimal Chotu-TTS v0.3 DSP neural vocoder (native 80 Hz, hop 300 @ 24 kHz).
+"""Minimal Dora-TTS v0.3 DSP neural vocoder (native 80 Hz, hop 300 @ 24 kHz).
 
 Ported from the v0.3.3/v0.3.4 reference vocoder: a causal ConvNeXt stack with
 per-block FiLM from the decoder speaker vector, followed by a harmonic glottal
@@ -119,8 +119,8 @@ class CausalConvNeXt1dBlockFiLM(nn.Module):
         return x + h_t.transpose(1, 2), new_buf
 
 
-class ChotuV03Vocoder(nn.Module):
-    """Chotu v0.3 vocoder matching the released checkpoint keys."""
+class DoraV03Vocoder(nn.Module):
+    """Dora v0.3 vocoder matching the released checkpoint keys."""
 
     def __init__(self, cfg: dict[str, Any] | None = None) -> None:
         super().__init__()

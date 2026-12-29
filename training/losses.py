@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import torch
+import torch.nn.functional as F
 
 
 def masked_l1(pred: torch.Tensor, target: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
@@ -71,3 +72,28 @@ def duration_metrics(
         r = 0.0
     total_ratio = float(pred.sum() / gt.sum().clamp(min=1.0))
     return {"dur_mae": mae, "dur_r": r, "dur_ratio": total_ratio}
+
+
+def frame_ripple_loss(wav: torch.Tensor, hop: int = 300, sr: int = 24000) -> torch.Tensor:
+    """How much the loudness of [B, T] audio beats at the frame rate (80 Hz), heard as roughness.
+
+    A vocoder that builds each frame alone can leave the same loudness bump in every frame. Averaging
+    the loudness curve over all frames of the batch keeps such a pattern and cancels the speech, which
+    is not aligned to frames. Below 3 kHz, in two bands; the sum of both relative bump sizes.
+    """
+    n = wav.shape[-1] // hop * hop
+    wav = wav[:, :n]
+    spec = torch.fft.fft(wav)
+    freq = torch.arange(n, device=wav.device) * (sr / n)
+    at = torch.arange(hop, device=wav.device) * (2.0 * torch.pi / hop)
+    total = wav.new_zeros(())
+    for lo, hi in ((60.0, 500.0), (500.0, 3000.0)):
+        half = 2.0 * spec * ((freq >= lo) & (freq < hi))  # positive frequencies only: abs() is then the envelope
+        env = torch.sqrt(torch.fft.ifft(half).abs().square() + 1e-8)
+        # Divide by the loudness of the surrounding two frames, so loud syllables do not dominate.
+        near = F.avg_pool1d(F.pad(env[:, None], (hop, hop - 1), mode="reflect"), 2 * hop, 1)[:, 0]
+        env = env / (near + 0.02 * env.mean(dim=-1, keepdim=True))
+        shape = env.reshape(-1, hop).mean(dim=0)
+        shape = shape / shape.mean()
+        total = total + 2.0 * torch.sqrt((shape * at.cos()).mean() ** 2 + (shape * at.sin()).mean() ** 2 + 1e-12)
+    return total

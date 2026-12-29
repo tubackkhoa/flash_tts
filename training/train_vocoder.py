@@ -1,4 +1,4 @@
-"""Chotu-TTS v0.3 end-to-end training (stage 3).
+"""Dora-TTS v0.3 end-to-end training (stage 3).
 
 3-stage recipe:
   1: duration path   (training/train.py --stage 1)
@@ -26,7 +26,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from chotu_tts.models.v03 import ChotuV03Predictor, ChotuV03Vocoder
+from dora_tts.models.v03 import DoraV03Predictor, DoraV03Vocoder
 from training.config import TrainConfig, lr_scale
 from training.dataset import HOP_80HZ, build_vocoder_batch, load_manifest, prefetch
 from training.discriminators import (
@@ -36,6 +36,7 @@ from training.discriminators import (
     gen_hinge_loss,
 )
 from training.eval import audio_metrics, duration_eval
+from training.losses import frame_ripple_loss
 from training.perceptual import PerceptualLosses
 from training.smooth_vocoder import SmoothJoinVocoder
 from training.train import (
@@ -48,6 +49,7 @@ from training.train import (
 )
 
 FS = 24000
+ENCODER_PARTS = ("emb.", "encoder.", "dur_head.", "voice_table")
 
 
 def _mel_basis(n_mels: int = 80, n_fft: int = 1024, sr: int = FS) -> torch.Tensor:
@@ -171,7 +173,7 @@ def _e2e_features(predictor, batch, pred_cfg, amp_ctx=None):
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Train Chotu-TTS v0.3 end-to-end (stage 3)")
+    ap = argparse.ArgumentParser(description="Train Dora-TTS v0.3 end-to-end (stage 3)")
     ap.add_argument("--manifest", required=True)
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--stage", type=int, choices=[3], default=3)
@@ -215,12 +217,19 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--w-mel", type=float, default=15.0,
                     help="Mel L1 weight. With --w-wss/--w-utmos on, 5 gave a more natural voice than 15")
     ap.add_argument("--w-spec", type=float, default=1.0)
+    ap.add_argument("--w-ripple", type=float, default=0.0,
+                    help="Penalty on loudness that repeats with the frame rate, heard as roughness (0 = off)")
     ap.add_argument("--w-pred", type=float, default=1.0, help="Predictor feature/duration loss weight")
     ap.add_argument("--freeze-pred-steps", type=int, default=0,
                     help="Freeze predictor and feed GT features to vocoder for the first N steps")
     ap.add_argument("--freeze-predictor", action="store_true",
                     help="Train only the vocoder, on the frozen predictor's own features. Use when "
                          "adversarial training would damage a predictor that is already intelligible")
+    ap.add_argument("--freeze-encoder", action="store_true",
+                    help="Keep the predictor's encoder and durations as they are and train its decoder, so "
+                         "pronunciation and pace stay while the sound can still improve")
+    ap.add_argument("--lr-pred-mult", type=float, default=1.0,
+                    help="Predictor LR multiplier. Below 1 for a trained predictor: small batches are noisy")
     ap.add_argument("--train-latent", action="store_true",
                     help="With --freeze-predictor: still train the predictor's latent output, the free channel "
                          "it passes to the vocoder. Durations and acoustic features stay exactly as they were.")
@@ -265,8 +274,8 @@ def main(argv: list[str] | None = None) -> int:
         or {}
     )
 
-    predictor = ChotuV03Predictor(pred_model_cfg).to(args.device).train()
-    voc = (SmoothJoinVocoder if args.smooth_joins else ChotuV03Vocoder)(voc_model_cfg).to(args.device).train()
+    predictor = DoraV03Predictor(pred_model_cfg).to(args.device).train()
+    voc = (SmoothJoinVocoder if args.smooth_joins else DoraV03Vocoder)(voc_model_cfg).to(args.device).train()
     if args.disc_size == "small":
         disc = CombinedDiscriminators(
             periods=(2, 3),
@@ -282,15 +291,14 @@ def main(argv: list[str] | None = None) -> int:
     lr_d = args.lr_d if args.lr_d is not None else (2e-4 if args.init_ckpt else min(args.lr_g, 1e-4))
     voc_mult = args.lr_voc_mult if args.lr_voc_mult is not None else (0.25 if args.init_ckpt else 1.0)
     gen_groups = [
-        {"params": list(predictor.parameters()), "lr": args.lr_g},
+        {"params": list(predictor.parameters()), "lr": args.lr_g * args.lr_pred_mult},
         {"params": list(voc.parameters()), "lr": args.lr_g * voc_mult},
     ]
     opt_g = torch.optim.AdamW(gen_groups, betas=(0.8, 0.99), weight_decay=args.weight_decay)
     opt_d = torch.optim.AdamW(disc.parameters(), lr=lr_d, betas=(0.8, 0.99), weight_decay=args.weight_decay)
     for group in list(opt_g.param_groups) + list(opt_d.param_groups):
         group["base_lr"] = group["lr"]
-    gen_params = [p for g in opt_g.param_groups for p in g["params"]]
-    n_gen = sum(p.numel() for p in gen_params)
+    n_gen = sum(p.numel() for g in opt_g.param_groups for p in g["params"])
     n_disc = sum(p.numel() for p in disc.parameters())
     print(
         f"[stage 3 E2E] trainable: generator {n_gen:,} params "
@@ -337,7 +345,7 @@ def main(argv: list[str] | None = None) -> int:
                 opt.load_state_dict(resume_ck[key])
             except Exception as e:  # param groups changed between runs
                 print(f"[resume] {name} state skipped: {e}", flush=True)
-        bases_g = [args.lr_g] + [args.lr_g * voc_mult] * (len(opt_g.param_groups) - 1)
+        bases_g = [args.lr_g * args.lr_pred_mult] + [args.lr_g * voc_mult] * (len(opt_g.param_groups) - 1)
         for group, base in zip(opt_g.param_groups, bases_g):
             group["base_lr"] = base
         for group in opt_d.param_groups:
@@ -404,6 +412,10 @@ def main(argv: list[str] | None = None) -> int:
         elif not freeze_pred and pred_frozen is not False:
             for p in predictor.parameters():
                 p.requires_grad_(not args.freeze_predictor)
+            if args.freeze_encoder:
+                for name, p in predictor.named_parameters():
+                    if name.startswith(ENCODER_PARTS):
+                        p.requires_grad_(False)
             predictor.train(not args.freeze_predictor)
             pred_frozen = False
             if latent_only:
@@ -498,6 +510,10 @@ def main(argv: list[str] | None = None) -> int:
                 parts = {"pred": p_loss.detach()}
             else:
                 parts = {"pred": 0.0}
+            if args.w_ripple > 0:
+                l_ripple = frame_ripple_loss(wav_fake.float())
+                g_loss = g_loss + args.w_ripple * l_ripple
+                parts["ripple"] = l_ripple.detach()
             if perceptual is not None:
                 use_wss = args.w_wss > 0 and (step + 1) % max(args.wss_every, 1) == 0
                 use_utmos = args.w_utmos > 0 and (step + 1) % max(args.utmos_every, 1) == 0
@@ -520,11 +536,13 @@ def main(argv: list[str] | None = None) -> int:
                 p.requires_grad_(True)
         if scaler_g is not None:
             scaler_g.unscale_(opt_g)
-            torch.nn.utils.clip_grad_norm_(gen_params, 1.0)
+            for group in opt_g.param_groups:
+                torch.nn.utils.clip_grad_norm_(group["params"], 1.0)
             scaler_g.step(opt_g)
             scaler_g.update()
         else:
-            torch.nn.utils.clip_grad_norm_(gen_params, 1.0)
+            for group in opt_g.param_groups:
+                torch.nn.utils.clip_grad_norm_(group["params"], 1.0)
             opt_g.step()
         if latent_only:
             with torch.no_grad():  # put back every output row but the latent ones

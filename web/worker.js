@@ -8,7 +8,6 @@ const bytes = async (url) => {
 const g2p = import("./vi_g2p.js");
 g2p.catch(() => {}); // boot() reports it
 
-const FIXED = new Set(["phoneme_chunk", "voice_vec", "commit_len"]);
 // Phonemes sent ahead of each piece. The text encoder looks 8 ahead (4 passes of 2) and the frame
 // decoder a few more; with fewer, a piece is spoken without the context the model was trained
 // with and words come out less clearly. The model skips frame work for phonemes this far ahead.
@@ -63,10 +62,12 @@ const zeros = () =>
 const splitSentences = (t) =>
   (t.match(/[^.!?…\n]+[.!?…]*/gu) ?? []).map((s) => s.trim()).filter((s) => /[\p{L}\p{N}]/u.test(s));
 
-async function speak({ job, text, voice }) {
+async function speak({ job, text, voice, style }) {
   const { phonemizeVi, regionOf, toIds } = await g2p;
   const t0 = performance.now();
   const vec = new ort.Tensor("float32", await loadVoice(voice), [1, 224]);
+  // Speed, pitch in semitones, pitch range: only in models exported with --controls.
+  const how = session.inputNames.includes("style") ? { style: new ort.Tensor("float32", Float32Array.from(style), [3]) } : {};
   let first = null, samples = 0, compute = 0;
   const phonesOut = [];
   for (const sentence of splitSentences(text.replace(/(\d)\.(?=\d)/g, "$1"))) {
@@ -83,6 +84,7 @@ async function speak({ job, text, voice }) {
         phoneme_chunk: new ort.Tensor("int64", BigInt64Array.from(win, BigInt), [1, win.length]),
         voice_vec: vec,
         commit_len: new ort.Tensor("int64", BigInt64Array.of(BigInt(commit)), [1]),
+        ...how,
         ...states,
       });
       compute += performance.now() - t;
@@ -103,7 +105,7 @@ onmessage = async ({ data }) => {
   try {
     if (data.type === "init") {
       await boot(data);
-      postMessage({ type: "ready" });
+      postMessage({ type: "ready", controls: session.inputNames.includes("style") });
       // Fetch what the first sentence would otherwise wait for; English data stays on demand.
       const { phonemizeVi, regionOf } = await g2p;
       if (data.voice) await Promise.all([loadVoice(data.voice), phonemizeVi("xin chào", regionOf(data.voice))]).catch(() => {});

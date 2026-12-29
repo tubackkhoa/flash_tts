@@ -14,8 +14,8 @@ import random
 import re
 from pathlib import Path
 
-from chotu_tts.cli.hub import get_vocab_path
-from chotu_tts.cli.vi_g2p import (
+from dora_tts.cli.hub import get_vocab_path
+from dora_tts.cli.vi_g2p import (
     VI_EXTRA_VOCAB,
     is_english_word,
     normalize_vi,

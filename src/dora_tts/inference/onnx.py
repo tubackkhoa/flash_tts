@@ -6,11 +6,16 @@ from typing import Iterable, Iterator
 import numpy as np
 
 from .base import Backend
-from chotu_tts.cli.config import SAMPLE_RATE
-from chotu_tts.cli.textnorm import text_to_phoneme_ids
-from chotu_tts.cli.voices import load_voice
+from .speaker import SpeakerTuning
+from dora_tts.cli.config import SAMPLE_RATE
+from dora_tts.cli.textnorm import text_to_phoneme_ids
+from dora_tts.cli.voices import load_voice
 
-_FIXED_INPUTS = {"phoneme_chunk", "voice_vec", "commit_len"}
+_FIXED_INPUTS = {"phoneme_chunk", "voice_vec", "commit_len", "style"}
+
+
+def _how(kwargs: dict) -> dict:
+    return {k: kwargs[k] for k in ("speed", "pitch", "pitch_range", "speaker") if k in kwargs}
 
 
 def _require_ort():
@@ -18,13 +23,13 @@ def _require_ort():
         import onnxruntime as ort  # type: ignore
     except Exception as e:  # pragma: no cover
         raise RuntimeError(
-            "onnxruntime is required for the ONNX backend. Install with `pip install chotu-tts[onnx]`."
+            "onnxruntime is required for the ONNX backend. Install with `pip install -e .[onnx]`."
         ) from e
     return ort
 
 
 class OnnxBackend(Backend):
-    """ONNX Runtime backend for Chotu-TTS v0.3 (streaming-chunked inference)."""
+    """ONNX Runtime backend for Dora-TTS v0.3 (streaming-chunked inference)."""
 
     def __init__(
         self,
@@ -71,7 +76,25 @@ class OnnxBackend(Backend):
             states[inp.name] = np.zeros(shape, dtype=dtype)
         return states
 
-    def _synth_ids(self, ids: list[int], voice_vec: np.ndarray) -> Iterator[np.ndarray]:
+    def _style(self, speed: float = 1.0, pitch: float = 0.0, pitch_range: float = 1.0) -> dict[str, np.ndarray]:
+        """The model input for how to speak; empty for models exported without --controls."""
+        for name, value, low, high in (
+            ("speed", speed, 0.5, 2.0), ("pitch", pitch, -12.0, 12.0), ("pitch_range", pitch_range, 0.0, 2.0),
+        ):
+            if not low <= value <= high:
+                raise ValueError(f"{name} must be between {low:g} and {high:g}")
+        if any(inp.name == "style" for inp in self._input_meta):
+            return {"style": np.array([speed, pitch, pitch_range], dtype=np.float32)}
+        if (speed, pitch, pitch_range) != (1.0, 0.0, 1.0):
+            raise ValueError("This model has no speaking controls. Export it with `--smooth-joins --controls`.")
+        return {}
+
+    def _synth_ids(
+        self, ids: list[int], voice_vec: np.ndarray, speed: float = 1.0, pitch: float = 0.0,
+        pitch_range: float = 1.0, speaker: str | None = None,
+    ) -> Iterator[np.ndarray]:
+        style = self._style(speed, pitch, pitch_range)
+        tuned = SpeakerTuning(speaker, self.sample_rate) if speaker else None
         states = self._init_states()
         pos = 0
         # Adaptive chunking: small first chunks for low TTFA, then grow by
@@ -92,6 +115,7 @@ class OnnxBackend(Backend):
                     "phoneme_chunk": chunk_ids,
                     "voice_vec": voice_vec,
                     "commit_len": np.array([commit], dtype=np.int64),
+                    **style,
                     **states,
                 },
             )
@@ -102,7 +126,7 @@ class OnnxBackend(Backend):
             pos += commit
             chunk += self.chunk_growth
             if audio.size:
-                yield audio
+                yield tuned(audio) if tuned else audio
 
     def _prepare(self, text: str, voice: str, kwargs: dict) -> tuple[list[int], np.ndarray]:
         voice_path = kwargs.get("voice_path")
@@ -113,12 +137,15 @@ class OnnxBackend(Backend):
         return ids, voice_vec
 
     def synthesize(self, text: str, voice: str, **kwargs) -> np.ndarray:
+        """Speak ``text``. ``voice_path`` is required. Optional: ``speed`` (0.5 to 2), ``pitch`` in
+        semitones (-12 to 12), ``pitch_range`` (0 flat, 1 as trained, 2 lively) and ``speaker``,
+        a preset of :mod:`dora_tts.inference.speaker` for the loudspeaker it plays on."""
         ids, voice_vec = self._prepare(text, voice, kwargs)
-        chunks = list(self._synth_ids(ids, voice_vec))
+        chunks = list(self._synth_ids(ids, voice_vec, **_how(kwargs)))
         if not chunks:
             raise RuntimeError("The model produced no audio for this input.")
         return np.concatenate(chunks).astype(np.float32)
 
     def stream(self, text: str, voice: str, **kwargs) -> Iterable[np.ndarray]:
         ids, voice_vec = self._prepare(text, voice, kwargs)
-        yield from self._synth_ids(ids, voice_vec)
+        yield from self._synth_ids(ids, voice_vec, **_how(kwargs))

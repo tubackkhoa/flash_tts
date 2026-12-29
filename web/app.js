@@ -4,6 +4,10 @@ const LEAD = 0.12; // seconds of head start before the first sound
 const worker = new Worker("./worker.js", { type: "module" });
 let ctx, playAt = 0, job = 0, chunks = [], sources = [];
 
+const CONTROLS = ["speed", "pitch", "range"];
+const SHOW = {
+  speed: (x) => `${x.toFixed(2)}x`, pitch: (x) => (x > 0 ? `+${x}` : `${x}`), range: (x) => `${Math.round(x * 100)}%`,
+};
 const status = (t) => ($("status").textContent = t);
 const voices = await (await fetch("./model/voices.json")).json();
 $("voice").append(...voices.map((v) => new Option(v.label, v.id)));
@@ -31,7 +35,7 @@ function speak() {
   $("download").hidden = $("stats").hidden = true;
   $("stop").disabled = false;
   status("Đang đọc…");
-  worker.postMessage({ type: "speak", job, text, voice: $("voice").value });
+  worker.postMessage({ type: "speak", job, text, voice: $("voice").value, style: CONTROLS.map((id) => Number($(id).value)) });
 }
 
 function play(audio) {
@@ -63,6 +67,7 @@ function wavBlob() {
 worker.onmessage = ({ data: m }) => {
   if (m.type === "ready") {
     $("speak").disabled = false;
+    $("controls").hidden = !m.controls;
     status("Sẵn sàng. Mọi thứ chạy ngay trên máy bạn.");
     document.body.dataset.ready = "1";
   } else if (m.type === "error") {
@@ -88,6 +93,14 @@ worker.onmessage = ({ data: m }) => {
 };
 worker.onerror = (e) => status(`Không tải được mô hình: ${e.message ?? ""}`);
 
+for (const id of CONTROLS) {
+  const show = () => ($(`${id}Out`).textContent = SHOW[id](Number($(id).value)));
+  $(id).oninput = show;
+  show();
+}
+$("reset").onclick = () => {
+  for (const id of CONTROLS) { $(id).value = $(id).defaultValue; $(id).oninput(); }
+};
 $("speak").onclick = speak;
 $("stop").onclick = () => { stop(); status("Đã dừng."); };
 $("text").onkeydown = (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) speak(); };

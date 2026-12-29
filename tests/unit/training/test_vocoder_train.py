@@ -217,9 +217,9 @@ def test_perceptual_loss_every_n_steps(tmp_path, monkeypatch):
 def test_stage3_voice_table_init(tmp_path, monkeypatch):
     manifest = _make_manifest(tmp_path, 1)
     out = tmp_path / "run"
-    from chotu_tts.models.v03 import ChotuV03Vocoder
+    from dora_tts.models.v03 import DoraV03Vocoder
 
-    voc_sd = ChotuV03Vocoder().state_dict()
+    voc_sd = DoraV03Vocoder().state_dict()
     spk_w = torch.ones(8, 128)
     init_ck = tmp_path / "s3.pt"
     torch.save(
@@ -286,13 +286,13 @@ def test_stage3_vocoder_lr_multiplier(tmp_path, monkeypatch):
 def test_stage3_no_init_voice_table(tmp_path, monkeypatch):
     manifest = _make_manifest(tmp_path, 1)
     out = tmp_path / "run"
-    from chotu_tts.models.v03 import ChotuV03Vocoder
+    from dora_tts.models.v03 import DoraV03Vocoder
 
     init_ck = tmp_path / "s3.pt"
     torch.save(
         {
             "vocoder_config": {},
-            "vocoder_state_dict": ChotuV03Vocoder().state_dict(),
+            "vocoder_state_dict": DoraV03Vocoder().state_dict(),
             "spk_emb_state_dict": {"weight": torch.ones(8, 128)},
         },
         init_ck,
@@ -352,14 +352,14 @@ def test_freeze_pred_steps_bitwise_then_trains(tmp_path, monkeypatch):
 
     # Track predictor.train(mode) calls to ensure eval doesn't un-eval while frozen.
     train_calls: list[bool] = []
-    orig_pred_cls = tv_mod.ChotuV03Predictor
+    orig_pred_cls = tv_mod.DoraV03Predictor
 
     class SpyPredictor(orig_pred_cls):
         def train(self, mode: bool = True):
             train_calls.append(mode)
             return super().train(mode)
 
-    monkeypatch.setattr(tv_mod, "ChotuV03Predictor", SpyPredictor)
+    monkeypatch.setattr(tv_mod, "DoraV03Predictor", SpyPredictor)
 
     # Single run crossing --freeze-pred-steps 2 with eval running every step.
     tv_mod.main(

@@ -12,6 +12,7 @@ import numpy as np
 from . import __version__
 from .audio import play_audio, save_wav
 from .config import DEFAULT_PT_FILE, DEFAULT_VOICE, ONNX_FILES, SAMPLE_RATE, VERSION, VOICES
+from dora_tts.inference.speaker import PRESETS
 from .hub import get_onnx_model_path, get_pt_model_path, get_vocab_path, get_voice_path
 
 LOG_MODES = ("quiet", "default", "verbose")
@@ -102,8 +103,8 @@ class RunStats:
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="chotu-tts", description="Chotu-TTS v0.3 CLI")
-    p.add_argument("--version", action="version", version=f"chotu-tts {__version__} ({VERSION})")
+    p = argparse.ArgumentParser(prog="dora-tts", description="Dora-TTS v0.3 CLI")
+    p.add_argument("--version", action="version", version=f"dora-tts {__version__} ({VERSION})")
     sub = p.add_subparsers(dest="command", required=True)
 
     def add_common(sp: argparse.ArgumentParser) -> None:
@@ -113,6 +114,14 @@ def _build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--backend", choices=["auto", "onnx", "pt"], default="auto")
         sp.add_argument("--onnx-model", choices=sorted(ONNX_FILES), default="int8_mm", help="ONNX build to use")
         sp.add_argument("--out", default=None, help="Output WAV path. If omitted, plays audio.")
+        sp.add_argument("--model", default=None, help="Your own exported .onnx file instead of a released build")
+        sp.add_argument("--vocab", default=None, help="vocab.json of --model")
+        sp.add_argument("--voice-file", default=None, help="Voice .bin of --model")
+        sp.add_argument("--speed", type=float, default=1.0, help="0.5 to 2 (needs a model exported with --controls)")
+        sp.add_argument("--pitch", type=float, default=0.0, help="Semitones, -12 to 12 (needs --controls)")
+        sp.add_argument("--pitch-range", type=float, default=1.0, help="0 flat, 1 normal, 2 lively (needs --controls)")
+        sp.add_argument("--speaker", choices=sorted(PRESETS), default=None,
+                        help="Fit the sound to a small loudspeaker, or to one in a noisy place")
         sp.add_argument(
             "--device",
             choices=["auto", "cpu", "cuda", "mps"],
@@ -162,7 +171,7 @@ def _pick_backend(name: str, device: str = "auto") -> str:
         return "pt"
     except Exception:
         raise RuntimeError(
-            "No inference backend available. Install `chotu-tts[onnx]` or `chotu-tts[torch]`."
+            "No inference backend available. Install the `onnx` or `torch` extra."
         )
 
 
@@ -181,16 +190,29 @@ def _resolve_device(name: str) -> str:
     return "cpu"
 
 
+def _how(args: argparse.Namespace, backend_name: str) -> dict:
+    """The speaking options that differ from the defaults."""
+    how = {k: getattr(args, k) for k, d in (("speed", 1.0), ("pitch", 0.0), ("pitch_range", 1.0), ("speaker", None))
+           if getattr(args, k) != d}
+    if how and backend_name != "onnx":
+        raise SystemExit("--speed, --pitch, --pitch-range and --speaker need --backend onnx")
+    return how
+
+
 def _load_backend(args: argparse.Namespace):
+    if args.model:
+        from dora_tts.inference.onnx import OnnxBackend
+
+        return "onnx", OnnxBackend(model_path=args.model, vocab_path=args.vocab, sample_rate=SAMPLE_RATE)
     backend = _pick_backend(args.backend, args.device)
     vocab_path = get_vocab_path()
     if backend == "onnx":
-        from chotu_tts.inference.onnx import OnnxBackend
+        from dora_tts.inference.onnx import OnnxBackend
 
         model_path = get_onnx_model_path(args.onnx_model)
         return backend, OnnxBackend(model_path=model_path, vocab_path=vocab_path, sample_rate=SAMPLE_RATE)
     if backend == "pt":
-        from chotu_tts.inference.torch import TorchBackend
+        from dora_tts.inference.torch import TorchBackend
 
         model_path = get_pt_model_path()
         device = _resolve_device(args.device)
@@ -279,23 +301,29 @@ def main(argv: list[str] | None = None) -> int:
     if args.model_version != "v0.3":
         print(f"[warn] Only v0.3 is supported for now; using v0.3 (requested: {args.model_version})", file=sys.stderr)
 
-    _validate_voice(args.voice)
+    if args.model:
+        if not (args.vocab and args.voice_file):
+            parser.error("--model needs --vocab and --voice-file")
+    else:
+        _validate_voice(args.voice)
     backend_name, backend = _load_backend(args)
-    voice_path = get_voice_path(args.voice)
+    how = _how(args, backend_name)
+    voice_path = args.voice_file or get_voice_path(args.voice)
+    vocab_path = args.vocab or get_vocab_path()
     if args.log != "quiet":
-        print(f"[chotu-tts] version={VERSION} backend={backend_name} voice={args.voice}", file=sys.stderr)
+        print(f"[dora-tts] version={VERSION} backend={backend_name} voice={args.voice}", file=sys.stderr)
 
     # Warm up G2P/spacy once so stats measure TTS generation, not one-time setup.
     from .textnorm import text_to_phoneme_ids
 
-    text_to_phoneme_ids(args.text, get_vocab_path(), args.voice)
+    text_to_phoneme_ids(args.text, vocab_path, args.voice)
 
     stats = RunStats(mode=args.log, sample_rate=getattr(backend, "sample_rate", SAMPLE_RATE), label=args.command)
 
     if args.command == "synth":
         # Run inside the measured generator so TTFA/total cover the actual synthesis.
         def _synth() -> Iterator[np.ndarray]:
-            yield backend.synthesize(args.text, args.voice, voice_path=str(voice_path))
+            yield backend.synthesize(args.text, args.voice, voice_path=str(voice_path), **how)
 
         out_chunks = list(stats.wrap(_synth()))
         stats.report()
@@ -303,7 +331,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "stream":
-        chunks = backend.stream(args.text, args.voice, voice_path=str(voice_path))
+        chunks = backend.stream(args.text, args.voice, voice_path=str(voice_path), **how)
         measured = stats.wrap(chunks)
         try:
             _stream_chunks(measured, args.out, stats.sample_rate)

@@ -159,3 +159,16 @@ def test_extract_features_no_audio_manifest_fails_clearly(tmp_path):
     )
     assert r.returncode != 0
     assert "No rows with audio" in r.stderr
+
+
+def test_drop_false_pitch_only_touches_far_too_high_frames():
+    sys.path.insert(0, str(DATA))
+    try:
+        from features import drop_false_pitch
+    finally:
+        sys.path.remove(str(DATA))
+    f0 = np.array([0, 200, 210, 420, 190, 120], dtype=np.float32)
+    voicing = (f0 > 0).astype(np.float32)
+    new_f0, new_voicing = drop_false_pitch(f0, voicing)
+    assert new_f0.tolist() == [0, 200, 210, 0, 190, 120]
+    assert new_voicing.tolist() == [0, 1, 1, 0, 1, 1]

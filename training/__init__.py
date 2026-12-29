@@ -1,1 +1,1 @@
-"""Chotu-TTS training code (repo only; not shipped in the pip wheel)."""
+"""Dora-TTS training code (repo only; not shipped in the pip wheel)."""

@@ -1,4 +1,4 @@
-"""Export Chotu-TTS v0.3 to true stateful streaming ONNX + external voices.
+"""Export Dora-TTS v0.3 to true stateful streaming ONNX + external voices.
 
 The exported graph mirrors the released HF streaming ONNX API:
   Inputs (12):
@@ -11,6 +11,8 @@ The exported graph mirrors the released HF streaming ONNX API:
     audio_chunk [1, T_commit*300] f32,
     new_enc_kv, new_dec_kv, new_enc_pos, new_dec_pos,
     new_stem_buf, new_conv_buf, new_phase_state, new_ola_tail, new_noise_pos
+  --smooth-joins adds the state f0_prev [1]. --controls adds the input style [3] f32: speed (1 = as
+  trained), pitch in semitones (0) and pitch range (1; less is flatter, more is livelier).
 
 Outputs per run:
   - <prefix>_fp32.onnx
@@ -48,10 +50,10 @@ import torch.nn as nn
 import torch.nn.functional as F
 from onnxruntime.quantization import QuantType, quantize_dynamic
 
-from chotu_tts.cli.hub import get_pt_model_path, get_vocab_path
-from chotu_tts.cli.textnorm import text_to_phoneme_ids
-from chotu_tts.models.v03 import ChotuV03Predictor, ChotuV03Vocoder
-from chotu_tts.models.v03.vocoder import (
+from dora_tts.cli.hub import get_pt_model_path, get_vocab_path
+from dora_tts.cli.textnorm import text_to_phoneme_ids
+from dora_tts.models.v03 import DoraV03Predictor, DoraV03Vocoder
+from dora_tts.models.v03.vocoder import (
     BLK_PADS,
     CONV_BUF_LEN,
     FS,
@@ -70,7 +72,9 @@ torch.set_num_threads(2)
 N_FFT_V03 = WIN_OUT  # 512 = 16 * 32
 N_BINS_V03 = N_BINS  # 257
 
-DEFAULT_OUT = Path("runs/export/chotu_v03_stream")
+STYLE_AS_TRAINED = np.array([1.0, 0.0, 1.0], dtype=np.float32)  # speed, semitones, pitch range
+
+DEFAULT_OUT = Path("runs/export/dora_v03_stream")
 
 INPUT_NAMES = [
     "phoneme_chunk",
@@ -164,12 +168,13 @@ def _looped_block_forward_step(
     h = x_chunk
     new_cache_layers: list[torch.Tensor] = []
     for loop_idx in range(blk.num_loops):
-        h_in = blk.norm1(h + blk.loop_emb[loop_idx])
+        layer = blk.layer(loop_idx)
+        h_in = layer.norm1(h + blk.loop_emb[loop_idx])
         if films is not None:
             h_in = h_in * films[2 * loop_idx] + films[2 * loop_idx + 1]
 
         # [3, heads, T, d_head]
-        qkv = blk.qkv(h_in).reshape(-1, 3, n_head, d_head).permute(1, 2, 0, 3)
+        qkv = layer.qkv(h_in).reshape(-1, 3, n_head, d_head).permute(1, 2, 0, 3)
         qk, v = qkv.split((2, 1), dim=0)
         qk = qk * rot_cos + qk[..., swap] * rot_sin
         q, k = qk.split(1, dim=0)
@@ -184,20 +189,23 @@ def _looped_block_forward_step(
         # Exclusive self-attention: drop the part of y along v.
         s = torch.linalg.norm(v, dim=-1, keepdim=True) + 1e-6
         z = y - ((y * v).sum(dim=-1, keepdim=True) / (s * s)) * v
-        h = h + blk.out_proj(z.permute(0, 2, 1, 3).reshape(1, -1, blk.dim))
-        h = h + blk.ffn(blk.norm2(h))
+        h = h + layer.out_proj(z.permute(0, 2, 1, 3).reshape(1, -1, blk.dim))
+        h = h + layer.ffn(layer.norm2(h))
 
     return h, torch.stack(new_cache_layers, dim=0).unsqueeze(2), pos_off + c_len
 
 
-class StreamingChotuV03TTS(nn.Module):
-    """Unified 100% stateful streaming Chotu-TTS v0.3 (native 80 Hz, no voice_table inside)."""
+class StreamingDoraV03TTS(nn.Module):
+    """Unified 100% stateful streaming Dora-TTS v0.3 (native 80 Hz, no voice_table inside)."""
 
     def __init__(
-        self, pred: ChotuV03Predictor, voc: ChotuV03Vocoder, creak_frames: int = 32,
-        smooth_joins: bool = False,
+        self, pred: DoraV03Predictor, voc: DoraV03Vocoder, creak_frames: int = 32,
+        smooth_joins: bool = False, pitch_center_hz: float | None = None,
     ) -> None:
         super().__init__()
+        # The pitch that stays put when the pitch range changes. The predictor's own mean covers every
+        # voice it was trained on, so with one voice it can be several semitones off.
+        self.pitch_center = math.log(pitch_center_hz) if pitch_center_hz else float(pred.lf0_mean)
         self.pred = pred.eval()
         self.voc = voc.eval()
         # Future frames a committed frame can depend on: each decoder loop looks ahead, then the vocoder one frame.
@@ -460,6 +468,7 @@ class StreamingChotuV03TTS(nn.Module):
         ola_tail: torch.Tensor,
         noise_pos: torch.Tensor,
         f0_prev: torch.Tensor | None = None,
+        style: torch.Tensor | None = None,
     ):
         p = self.pred
         ids = phoneme_chunk.to(torch.int64).clamp(0, p.pad_id)
@@ -473,6 +482,8 @@ class StreamingChotuV03TTS(nn.Module):
             p.encoder, x_enc, enc_kv, enc_pos, commit_len=c_len, film=None
         )
         log_dur_chunk = p.dur_head(enc_chunk).squeeze(-1)
+        if style is not None:
+            log_dur_chunk = log_dur_chunk - torch.log(style[0])
 
         # 2. Duration regulation (native 80 Hz, opset 17 safe).
         durs_all = torch.clamp(
@@ -512,7 +523,10 @@ class StreamingChotuV03TTS(nn.Module):
             p.decoder, h_dec, dec_kv, dec_pos, commit_len=dec_commit_len, film=dec_film
         )
         out = p.out_head(h_dec)
-        log_f0_all = torch.clamp(out[:, :, 0] * p.lf0_std + p.lf0_mean, 3.85, 6.2)
+        log_f0 = out[:, :, 0] * p.lf0_std + p.lf0_mean
+        if style is not None:  # the mouth shape (mcep) stays, so the voice does not turn chipmunk
+            log_f0 = log_f0 + (style[2] - 1.0) * (log_f0 - self.pitch_center) + style[1] * (math.log(2.0) / 12.0)
+        log_f0_all = torch.clamp(log_f0, 3.85, 6.2)
         voicing_all = torch.sigmoid(out[:, :, 1])
         mcep_all = out[:, :, 2 : 2 + p.n_mcep] * p.mcep_std + p.mcep_mean
         bap_all = 0.03 + 0.97 * torch.sigmoid(out[:, :, 2 + p.n_mcep : 2 + p.n_mcep + p.n_bap])
@@ -592,7 +606,8 @@ def run_ort_stream(
     so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
     sess = ort.InferenceSession(str(onnx_path), sess_options=so, providers=["CPUExecutionProvider"])
 
-    fixed = {"phoneme_chunk", "voice_vec", "commit_len"}
+    fixed = {"phoneme_chunk", "voice_vec", "commit_len", "style"}
+    style = {"style": STYLE_AS_TRAINED} if "style" in [i.name for i in sess.get_inputs()] else {}
 
     def _zero_states() -> dict[str, np.ndarray]:
         states: dict[str, np.ndarray] = {}
@@ -618,6 +633,7 @@ def run_ort_stream(
                 "phoneme_chunk": np.array([win], dtype=np.int64),
                 "voice_vec": voice_vec.reshape(1, -1).astype(np.float32),
                 "commit_len": np.array([c_len], dtype=np.int64),
+                **style,
                 **states,
             }
             outs = sess.run(OUTPUT_NAMES, feed)
@@ -639,7 +655,7 @@ def run_ort_stream(
     return np.concatenate(chunks, axis=0), ttfa_ms, tot_ms, max_jump
 
 
-def _load_checkpoint(ck_path: Path) -> tuple[ChotuV03Predictor, ChotuV03Vocoder, list[str], np.ndarray]:
+def _load_checkpoint(ck_path: Path) -> tuple[DoraV03Predictor, DoraV03Vocoder, list[str], np.ndarray]:
     ck = torch.load(ck_path, map_location="cpu", weights_only=False)
     pred_cfg = ck.get("predictor_config") or ck.get("model_config") or {}
     voc_cfg = ck.get("vocoder_config") or {}
@@ -651,8 +667,8 @@ def _load_checkpoint(ck_path: Path) -> tuple[ChotuV03Predictor, ChotuV03Vocoder,
     if pred_sd is None or voc_sd is None:
         raise KeyError(f"{ck_path}: expected predictor + vocoder state dicts")
 
-    pred = ChotuV03Predictor(pred_cfg).eval()
-    voc = ChotuV03Vocoder(voc_cfg).eval()
+    pred = DoraV03Predictor(pred_cfg).eval()
+    voc = DoraV03Vocoder(voc_cfg).eval()
     pred.load_state_dict(pred_sd, strict=True)
     voc.load_state_dict(voc_sd, strict=True)
 
@@ -671,15 +687,23 @@ def main() -> None:
     ap.add_argument("--ckpt", type=str, default=None, help="Checkpoint (.pt). Default: HF chotu_tts_v0_3.pt")
     ap.add_argument("--out-dir", type=str, default=str(DEFAULT_OUT))
     ap.add_argument("--vocab", type=str, default=None, help="vocab.json. Default: HF copy")
-    ap.add_argument("--prefix", type=str, default="chotu_v0_3_stream")
+    ap.add_argument("--prefix", type=str, default="dora_v0_3_stream")
     ap.add_argument("--creak-frames", type=int, default=32, help="0 keeps the full 64-frame creak bank")
     ap.add_argument("--chunk-size", type=int, default=8)
     ap.add_argument("--lookahead", type=int, default=8)
     ap.add_argument("--smooth-joins", action="store_true",
                     help="Glide pitch between frames and overlap breath noise at constant power: "
                          "removes a rattle at the frame rate. The output then differs from the PyTorch model.")
+    ap.add_argument("--controls", action="store_true",
+                    help="Add the input 'style' to change speed, pitch and pitch range while speaking "
+                         "(needs --smooth-joins)")
+    ap.add_argument("--pitch-center", type=float, default=None, metavar="HZ",
+                    help="With --controls: the voice's usual pitch, which a changed pitch range keeps. "
+                         "Default: the mean over all training voices")
     ap.add_argument("--skip-smoke", action="store_true", help="Skip ORT streaming smoke tests")
     args = ap.parse_args()
+    if args.controls and not args.smooth_joins:
+        ap.error("--controls needs --smooth-joins")
 
     ck_path = Path(args.ckpt) if args.ckpt else get_pt_model_path()
     vocab_path = Path(args.vocab) if args.vocab else get_vocab_path()
@@ -714,8 +738,12 @@ def main() -> None:
     if args.smooth_joins and "f0_prev" not in INPUT_NAMES:
         INPUT_NAMES.append("f0_prev")
         OUTPUT_NAMES.append("new_f0_prev")
-    stream_mod = StreamingChotuV03TTS(
-        pred, voc, creak_frames=args.creak_frames, smooth_joins=args.smooth_joins
+    if args.controls and "style" not in INPUT_NAMES:
+        INPUT_NAMES.append("style")
+    style = (torch.from_numpy(STYLE_AS_TRAINED),) if args.controls else ()
+    stream_mod = StreamingDoraV03TTS(
+        pred, voc, creak_frames=args.creak_frames, smooth_joins=args.smooth_joins,
+        pitch_center_hz=args.pitch_center,
     ).eval()
 
     with torch.no_grad():
@@ -730,6 +758,7 @@ def main() -> None:
                 vvec_0,
                 torch.tensor([c_len], dtype=torch.long),
                 *st,
+                *style,
             )
             pt_chunks.append(outs[0].squeeze(0).numpy())
             st = list(outs[1:])
@@ -753,6 +782,7 @@ def main() -> None:
         vvec_0,
         torch.tensor([args.chunk_size], dtype=torch.long),
         *init_st,
+        *style,
     )
     with torch.no_grad():
         torch.onnx.export(
@@ -871,6 +901,7 @@ def main() -> None:
         "lookahead_default": args.lookahead,
         "creak_frames": args.creak_frames,
         "smooth_joins": args.smooth_joins,
+        "controls": args.controls,
         "state_shapes": {k: list(v.shape) for k, v in zip(INPUT_NAMES[3:], init_st)},
         "pt_stream_vs_full": {
             "full_len": int(len(pt_full)),

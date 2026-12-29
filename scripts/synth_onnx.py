@@ -8,7 +8,7 @@ from pathlib import Path
 
 import soundfile as sf
 
-from chotu_tts import OnnxBackend
+from dora_tts import OnnxBackend
 
 model, vocab, vec, out = sys.argv[1:5]
 name = sys.argv[5] if len(sys.argv) > 5 else "vn_clone"

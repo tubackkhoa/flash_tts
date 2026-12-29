@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Assemble the static web tester into out/web from an ONNX export directory.
-# Usage: scripts/build_web.sh runs/vi/export [chotu_v0_3_stream_int8.onnx]
+# Usage: scripts/build_web.sh runs/vi/export [dora_v0_3_stream_int8.onnx]
 # Uses the Vietnamese + English phonemizer from scripts/build_uccharan_web.sh when out/uccharan_web exists.
 # Uses the small runtime from scripts/build_ort_web.sh when out/ort_web exists, else the stock one.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-EXPORT="${1:?export directory}"; MODEL="${2:-chotu_v0_3_stream_int8.onnx}"; OUT=out/web; NPM=out/web_npm
+EXPORT="${1:?export directory}"; MODEL="${2:-dora_v0_3_stream_int8.onnx}"; OUT=out/web; NPM=out/web_npm
 ORT=1.31.1; UCC=1.2.2
 if [ ! -d $NPM/node_modules/onnxruntime-web ]; then
   mkdir -p $NPM && (cd $NPM && npm init -y >/dev/null && npm install --silent --ignore-scripts onnxruntime-web@$ORT uccharan@$UCC)

@@ -1,0 +1,50 @@
+# Lessons
+
+Measures are on the 30 `dev` lines unless noted. Newest last.
+
+- 2026-12-28, starting point `vn_clone_B_long.pt`: naturalness 3.60, quality 3.32, char_err 0.004, likeness 0.57,
+  buzz 1.14, ripple 2.66. Teacher audio: 3.23, 3.13, 0.020, 1, 1.23, 1.02. The model already beats its teacher on both
+  naturalness judges, so those have little left to give; ripple and likeness are the measurable gaps.
+- 2026-12-28, `buzz` was picked by checking measures against samples the owner had labelled (`out/listen/re*`): about 4
+  to 6 on the buzzy ones, 1 to 2 on the repaired ones. A measure of pitch-rate pulsing ranked them backwards and was dropped.
+- 2026-12-28, training without UTMOS (`--w-utmos 0`): naturalness -0.26, quality -0.04, ripple unchanged. Keep the loss.
+- 2026-12-28, `--w-spec 5 --w-fm 4`: ripple 2.66 to 2.52, nothing else moved. Going on with `10` and `6` gave 2.55, so
+  loss weights level off about 5% below the start. Look elsewhere for ripple, and ask first whether it can be heard.
+- 2026-12-28, "the pitch is too flat" was an artefact of tracker errors in the teacher data. Without outliers the range is
+  0.156 against 0.159. Remove outliers before comparing pitch.
+- 2026-12-28, 3.7% of voiced training frames had a false high pitch (Praat: 73% of them have none).
+  `extract_features.py --clean-pitch` brings that to 0.2%; data in `out/vi/clone_b_pitch`. Retrained models, with a control
+  on the old data: `runs/harness/2026-12-28-pitch` (e1 fixed, e2 control). The owner has not listened yet, and
+  `tuning.final` has not been run.
+- 2026-12-28, size is not the limit. Predictor with separate weights per loop (`training/widen.py`): 0.45M / 1.23M / 1.51M
+  weights gave spectrum error 15.57 / 15.55 / 15.56 on unseen lines, while training error fell faster. A wider vocoder
+  (mid 360, head 128) changed nothing either, after 400 steps. That holds for training on
+  averaged spectrum targets only; see the joint runs below, where the larger predictor does help.
+- 2026-12-28, train the predictor with `train.py --stage 3` (encoder too), not `--stage 2`: 15.63 to 15.57 at the same size.
+- 2026-12-28, ripple comes from the vocoder's harmonic correction filter below 500 Hz, not from creak or breath noise.
+  Cutting the filter there hurts naturalness (-0.3 to -0.5). Training 400 steps with `--w-ripple 30` works: 2.66 to 1.66.
+- 2026-12-28, candidate `runs/bigger/v_ripple` (clean pitch data + stage 3 predictor + `--w-ripple 30`), final 75 lines:
+  ripple 2.72 to 1.57, naturalness 3.63 to 3.67, the rest within noise, same size. These final lines are now used for it.
+  Pairs for the owner: `out/listen/ripple*`. Not heard yet, so nothing in `out/keep` or the web model was replaced.
+- 2026-12-28, the owner listened to `out/listen/ripple*` and prefers B (`v_ripple`), so lower ripple can be heard. Kept as `out/keep/vn_clone_B_smooth.pt`; the web model is still the old one.
+- 2026-12-28, 1500 more steps from B (`runs/bigger/v_long`), 75 fresh lines: naturalness 3.73 to 3.78, ripple 1.64 to 1.72,
+  rest unchanged. Not a clear win, so B was deployed to `out/web` (old build: `out/web_backup_2026-12-28`). The test lines
+  are now all used; make new ones for the next final check. Stage 3 also moves durations: B reads about 5% faster than before.
+  `runs/bigger/webcheck/drive.mjs` speaks lines through the real page in Chrome. The native engine still has the old voice.
+- 2026-12-28, joint training on finished sound (`train_vocoder.py` without `--freeze-predictor`), 800 steps, predictor at
+  lr 1e-4 with its encoder: every size broke words (char_err 0.001 to 0.045-0.066) and training error rose. Too fast.
+  The larger predictor (`--dec-layers 4`, 1.23M) still beat the same-size control on all six; a wider vocoder lost 0.9 naturalness.
+- 2026-12-28, the fix is `--freeze-encoder --lr-pred-mult 0.2 --w-pred 1` (400 steps): words stay clear. Larger against
+  same-size: quality +0.039 +-0.014, ripple -0.19 +-0.10, rest within noise. Small but real on dev; not yet heard or checked on new lines.
+- `out/vi/test2` holds 60 new lines for the next final check. Its wavs are only voice references: they say other words.
+- 2026-12-28, larger model `runs/joint/big_m20` against B on the 60 `test2` lines (now used): quality +0.011 +-0.007, ripple -0.14 +-0.09,
+  naturalness +0.025 +-0.013, all within noise, so the dev gain was not confirmed. Export int8-min 1.80 MB against 1.00.
+  Pairs for the owner: `out/listen/size*`. A 2000-step run was stopped at the owner's request; they want to listen first, no
+  more training or new recordings for now. B stays in the web build.
+- 2026-12-28, the owner listened to C (`big_m20`) and finds it no better. Keep B; do not enlarge the model on this data.
+- 2026-12-29, the project was renamed from Chotu-TTS to Dora-TTS (package `dora_tts`, env `DORA_TUNE_*`). Older exports keep the `chotu_` prefix.
+- 2026-12-29, speaking controls (`export_onnx.py --controls`), no retraining, 60 `test2` lines: defaults give the same samples as before.
+  char_err 0.008 as is, 0.008 at speed 0.8, 0.025 at 1.25, 0.013 at +3 semitones, 0.009 at -3. +3 costs about 0.15 naturalness.
+  Pass `--pitch-center 115.7` for this voice, or a changed pitch range also moves the pitch by 1.5 semitones.
+- 2026-12-29, loudspeaker tuning (`inference/speaker.py`) on a simulated small speaker (400 Hz resonance, travel limit) with pink noise at
+  0 dB: char_err 0.275 when just louder, 0.130 `small`, 0.085 `noisy`; 0.141 and 0.135 at equal loudness. No change in quiet. Not tried on a real speaker.

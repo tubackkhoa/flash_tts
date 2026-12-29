@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from chotu_tts.inference.onnx import OnnxBackend
+from dora_tts.inference.onnx import OnnxBackend
 
 
 class FakeInput:
@@ -49,7 +49,7 @@ def _make_backend(monkeypatch, session: FakeSession) -> OnnxBackend:
         def InferenceSession(path, providers=None):
             return session
 
-    monkeypatch.setattr("chotu_tts.inference.onnx._require_ort", lambda: FakeOrt)
+    monkeypatch.setattr("dora_tts.inference.onnx._require_ort", lambda: FakeOrt)
     return OnnxBackend(model_path="fake.onnx", vocab_path="vocab.json")
 
 
@@ -80,3 +80,33 @@ def test_onnx_empty_audio_raises(monkeypatch):
     )
     with pytest.raises(RuntimeError, match="no audio"):
         backend.synthesize("hello", "af_bella")
+
+
+class StyleSession(FakeSession):
+    def __init__(self):
+        super().__init__()
+        self.styles: list[list[float]] = []
+
+    def get_inputs(self):
+        return [*super().get_inputs(), FakeInput("style", [3])]
+
+    def run(self, outputs, feed):
+        self.styles.append(feed["style"].tolist())
+        return super().run(outputs, feed)
+
+
+def test_speaking_controls_reach_the_model(monkeypatch):
+    session = StyleSession()
+    backend = _make_backend(monkeypatch, session)
+    voice = np.zeros((1, 224), dtype=np.float32)
+    list(backend._synth_ids([1, 2], voice))
+    list(backend._synth_ids([1, 2], voice, speed=0.5, pitch=-2, pitch_range=1.5))
+    assert session.styles == [[1.0, 0.0, 1.0], [0.5, -2.0, 1.5]]
+    with pytest.raises(ValueError, match="speed must be"):
+        list(backend._synth_ids([1, 2], voice, speed=0))
+
+
+def test_model_without_controls_says_so(monkeypatch):
+    backend = _make_backend(monkeypatch, FakeSession())
+    with pytest.raises(ValueError, match="--controls"):
+        list(backend._synth_ids([1, 2], np.zeros((1, 224), dtype=np.float32), pitch=2))

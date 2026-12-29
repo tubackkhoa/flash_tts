@@ -1,0 +1,4 @@
+- The current model came from 1500 steps with the default settings; likeness gained most by step 1000.
+- With the voice-likeness and naturalness losses on, `--w-mel 5` sounded more natural than 15.
+- Whisper makes mistakes too: the teacher's own audio has char_err 0.020.
+- Teacher levels on these lines: naturalness 3.23, quality 3.13, buzz 1.23, ripple 1.02.
