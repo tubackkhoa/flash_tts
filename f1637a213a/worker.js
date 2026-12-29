@@ -17,9 +17,9 @@ const voices = {};
 let current = 0;
 
 async function boot() {
-  const wasm = bytes("./vendor/engine/dora_engine.wasm"), model = bytes("./model/model.ctts");
+  const wasm = bytes("./vendor/engine/flash_engine.wasm"), model = bytes("./model/model.ctts");
   const [{ default: create }, { ChotuWasm }, , v] = await Promise.all([
-    import("./vendor/engine/dora_engine.mjs"),
+    import("./vendor/engine/flash_engine.mjs"),
     import("./vendor/engine/chotu_wasm.js"),
     g2p.then((m) => m.loadG2p()),
     fetch(new URL("./model/vocab.json", import.meta.url)).then((r) => r.json()),

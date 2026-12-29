@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
-<title>Dora TTS tiếng Việt</title>
+<title>Flash TTS tiếng Việt</title>
 <style>
 :root { color-scheme: light dark; --bg:#f7f8f6; --card:#fff; --ink:#1b2420; --dim:#5d6a63; --line:#d9dfda; --accent:#0f6b4f; --on:#fff; }
 @media (prefers-color-scheme: dark) { :root { --bg:#121715; --card:#1a211e; --ink:#e8eeea; --dim:#9aa8a0; --line:#2e3833; --accent:#5cc79f; --on:#0c1a14; } }
@@ -36,7 +36,7 @@ footer { margin-top:40px; font-size:15px; color:var(--dim); } a { color:inherit;
 </head>
 <body>
 <main>
-  <h1>Dora TTS tiếng Việt</h1>
+  <h1>Flash TTS tiếng Việt</h1>
   <p>Gõ một câu rồi nghe thử. Văn bản không rời khỏi máy bạn. Giọng đọc do máy tạo ra.</p>
   <label for="text">Câu cần đọc</label>
   <textarea id="text" maxlength="1000">bạn ngồi xuống đây nghỉ một chút rồi kể mình nghe những chuyện vui ở Hà Nội nhé.</textarea>
@@ -50,7 +50,7 @@ footer { margin-top:40px; font-size:15px; color:var(--dim); } a { color:inherit;
   <div class="row">
     <button id="speak" disabled>Đọc</button>
     <button id="stop" disabled>Dừng</button>
-    <a id="download" class="button" download="dora-tts.wav" hidden>Tải WAV</a>
+    <a id="download" class="button" download="flash-tts.wav" hidden>Tải WAV</a>
   </div>
   <p id="status" role="status">Đang tải mô hình…</p>
   <dl id="stats" hidden>
@@ -69,7 +69,7 @@ footer { margin-top:40px; font-size:15px; color:var(--dim); } a { color:inherit;
 <script type="module">
 // Each release sits in its own folder, so a cached file of an old one is never mixed in. Browsers may
 // still keep this page for a while: ask for the newest release first, and if it is another, load that page.
-const MINE = "9223a42d86", url = new URL(location);
+const MINE = "f1637a213a", url = new URL(location);
 const newest = await fetch(`./version.json?t=${Date.now()}`, { cache: "no-store" }).then((r) => r.json()).catch(() => MINE);
 if (newest !== MINE && url.searchParams.get("v") !== newest) {
   url.searchParams.set("v", newest);
