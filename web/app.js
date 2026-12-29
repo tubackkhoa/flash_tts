@@ -67,7 +67,6 @@ function wavBlob() {
 worker.onmessage = ({ data: m }) => {
   if (m.type === "ready") {
     $("speak").disabled = false;
-    $("controls").hidden = !m.controls;
     status("Sẵn sàng. Mọi thứ chạy ngay trên máy bạn.");
     document.body.dataset.ready = "1";
   } else if (m.type === "error") {
@@ -81,7 +80,7 @@ worker.onmessage = ({ data: m }) => {
   } else if (m.type === "done") {
     if (!chunks.length) return status("Không có gì để đọc.");
     $("first").textContent = `${Math.round(m.first)} ms`;
-    $("speed").textContent = `${(m.seconds * 1000 / m.compute).toFixed(0)}x`;
+    $("rate").textContent = `${(m.seconds * 1000 / m.compute).toFixed(0)}x`;
     $("length").textContent = `${m.seconds.toFixed(1)} giây`;
     $("phones").textContent = m.phones;
     URL.revokeObjectURL($("download").href);
@@ -104,4 +103,4 @@ $("reset").onclick = () => {
 $("speak").onclick = speak;
 $("stop").onclick = () => { stop(); status("Đã dừng."); };
 $("text").onkeydown = (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) speak(); };
-worker.postMessage({ type: "init", voice: $("voice").value, ep: new URLSearchParams(location.search).get("ep") });
+worker.postMessage({ type: "init", voice: $("voice").value });

@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
+import shutil
 import struct
 from pathlib import Path
 
@@ -47,9 +49,9 @@ def pack_ctts(
     int8_mode: bool,
 ) -> dict:
     # 128-byte fixed header:
-    # 4s magic, 25 uint32, 2 float32, 4 uint32 (voc_lookahead + 3 reserved) = 128 B
+    # 4s magic, 25 uint32, 2 float32, voc_lookahead + smooth_joins, float32 pitch_center, 1 reserved = 128 B
     hdr_bytes = struct.pack(
-        "<4s25I2f4I",
+        "<4s25I2f2IfI",
         b"CTTS",
         1,  # version
         1 if int8_mode else 0,  # flags
@@ -79,7 +81,9 @@ def pack_ctts(
         float(header_fields["silence_gate_thresh"]),
         float(header_fields["silence_gate_slope"]),
         int(header_fields["voc_lookahead"]),
-        0, 0, 0,
+        int(header_fields["smooth_joins"]),
+        float(header_fields["pitch_center"]),
+        0,
     )
     assert len(hdr_bytes) == 128, f"Header size {len(hdr_bytes)} != 128"
 
@@ -160,6 +164,9 @@ def main() -> None:
     ap.add_argument("--out-dir", type=Path, default=DEFAULT_OUT)
     ap.add_argument("--enc-window", type=int, default=28, help="28 for total=32, 60 for total=64")
     ap.add_argument("--dec-window", type=int, default=58, help="58 for total=64, 122 for total=128")
+    ap.add_argument("--voices", nargs="+", metavar="NAME", help="Voice names in training order")
+    ap.add_argument("--smooth-joins", action="store_true", help="As in training/export_onnx.py: less buzz")
+    ap.add_argument("--pitch-center", type=float, default=0.0, metavar="HZ", help="As in training/export_onnx.py")
     args = ap.parse_args()
 
     ck = torch.load(args.ckpt, map_location="cpu", weights_only=False)
@@ -173,7 +180,9 @@ def main() -> None:
     # Export external BAKED FP16 voices (separate from .ctts).
     # Each voice .bin stores: enc_spk[enc_dim] + dec_spk_bias[dec_dim] + dec_film[dloops*2*dec_dim] + voc_film[4*2*voc_dim]
     # as contiguous FP16 (4,992 B for v0.3), so dec_spk_proj, dec_film, voc_film are completely removed from .ctts!
-    voices = list(ck.get("voices") or [f"voice_{i}" for i in range(pred.num_speakers)])
+    voices = list(args.voices or ck.get("voices") or [f"voice_{i}" for i in range(pred.num_speakers)])
+    if len(voices) != pred.num_speakers:
+        ap.error(f"the model has {pred.num_speakers} voices, got {len(voices)} names")
     voices_dir = args.out_dir / "voices"
     voices_dir.mkdir(parents=True, exist_ok=True)
     v_index = {}
@@ -249,8 +258,12 @@ def main() -> None:
         "silence_gate_thresh": voc.silence_gate_thresh,
         "silence_gate_slope": voc.silence_gate_slope,
         "voc_lookahead": voc.la,
+        "smooth_joins": args.smooth_joins,
+        "pitch_center": math.log(args.pitch_center) if args.pitch_center else 0.0,
     }
 
+    if args.vocab.exists():
+        shutil.copy(args.vocab, args.out_dir / "vocab.json")
     info_f32 = pack_ctts(args.out_dir / "chotu_v0_3_fp32.ctts", hdr, tensors, int8_mode=False)
     info_i8 = pack_ctts(args.out_dir / "chotu_v0_3_int8.ctts", hdr, tensors, int8_mode=True)
     print(json.dumps({"voices": len(voices), "fp32": info_f32, "int8": info_i8}, indent=2))

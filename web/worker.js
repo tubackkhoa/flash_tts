@@ -12,52 +12,25 @@ g2p.catch(() => {}); // boot() reports it
 // decoder a few more; with fewer, a piece is spoken without the context the model was trained
 // with and words come out less clearly. The model skips frame work for phonemes this far ahead.
 const LOOKAHEAD = 16;
-const STATES = {
-  enc_kv: [4, 2, 1, 4, 60, 24], dec_kv: [4, 2, 1, 4, 122, 40], enc_pos: [1], dec_pos: [1],
-  stem_buf: [1, 88, 3], conv_buf: [1, 120, 90], phase_state: [1], ola_tail: [1, 212], noise_pos: [1],
-  f0_prev: [1], // only in models exported with --smooth-joins
-};
-const INT64 = new Set(["enc_pos", "dec_pos", "noise_pos"]);
-let ort, session, vocab;
+let engine, vocab;
 const voices = {};
 let current = 0;
 
-async function boot({ ep }) {
-  // WASM is the default; ?ep=webgpu exists to compare the two.
-  const gpu = ep === "webgpu";
-  const files = Promise.all([
-    bytes(gpu ? "./model/model.onnx" : "./model/model.ort"),
-    gpu ? undefined : bytes("./vendor/ort/ort-wasm-simd-threaded.wasm"),
-  ]);
-  files.catch(() => {}); // awaited below
-  ort = await import(gpu ? "./vendor/ort/ort.webgpu.min.mjs" : "./vendor/ort/ort.wasm.min.mjs");
-  ort.env.wasm.wasmPaths = new URL("./vendor/ort/", import.meta.url).href;
-  ort.env.wasm.numThreads = 1; // GitHub Pages cannot send the headers threads need
-  const [, v, s] = await Promise.all([
+async function boot() {
+  const wasm = bytes("./vendor/engine/dora_engine.wasm"), model = bytes("./model/model.ctts");
+  const [{ default: create }, { ChotuWasm }, , v] = await Promise.all([
+    import("./vendor/engine/dora_engine.mjs"),
+    import("./vendor/engine/chotu_wasm.js"),
     g2p.then((m) => m.loadG2p()),
     fetch("./model/vocab.json").then((r) => r.json()),
-    files.then(([model, wasm]) => {
-      if (wasm) ort.env.wasm.wasmBinary = wasm;
-      return ort.InferenceSession.create(model, {
-        executionProviders: gpu ? ["webgpu", "wasm"] : ["wasm"],
-        graphOptimizationLevel: "all",
-      });
-    }),
+    wasm, model, // so a failed download is reported here
   ]);
   vocab = v;
-  session = s;
+  engine = await ChotuWasm.create(create, await model, null, { wasmBinary: await wasm });
+  engine.setWindows(60, 122); // the context the model was trained with
 }
 
-const loadVoice = async (id) =>
-  (voices[id] ??= new Float32Array(await (await fetch(`./model/voices/${id}.bin`)).arrayBuffer()));
-
-const zeros = () =>
-  Object.fromEntries(Object.entries(STATES).filter(([k]) => session.inputNames.includes(k)).map(([k, dims]) => {
-    const n = dims.reduce((a, b) => a * b, 1);
-    return [k, INT64.has(k)
-      ? new ort.Tensor("int64", new BigInt64Array(n), dims)
-      : new ort.Tensor("float32", new Float32Array(n), dims)];
-  }));
+const loadVoice = (id) => (voices[id] ??= bytes(`./model/voices/${id}.bin`));
 
 const splitSentences = (t) =>
   (t.match(/[^.!?…\n]+[.!?…]*/gu) ?? []).map((s) => s.trim()).filter((s) => /[\p{L}\p{N}]/u.test(s));
@@ -65,31 +38,25 @@ const splitSentences = (t) =>
 async function speak({ job, text, voice, style }) {
   const { phonemizeVi, regionOf, toIds } = await g2p;
   const t0 = performance.now();
-  const vec = new ort.Tensor("float32", await loadVoice(voice), [1, 224]);
-  // Speed, pitch in semitones, pitch range: only in models exported with --controls.
-  const how = session.inputNames.includes("style") ? { style: new ort.Tensor("float32", Float32Array.from(style), [3]) } : {};
+  const vec = await loadVoice(voice);
   let first = null, samples = 0, compute = 0;
   const phonesOut = [];
   for (const sentence of splitSentences(text.replace(/(\d)\.(?=\d)/g, "$1"))) {
     const phones = await phonemizeVi(sentence, regionOf(voice));
     phonesOut.push(phones);
     const ids = toIds(phones, vocab);
-    let states = zeros(), pos = 0, chunk = 2;
+    if (job !== current) return;
+    // Set for every sentence: a newer request may have used the engine in between.
+    engine.loadVoice(vec);
+    engine.setStyle(...style); // speed, pitch in semitones, pitch range
+    engine.streamInit();
+    let pos = 0, chunk = 2;
     while (pos < ids.length) {
       if (job !== current) return;
       const commit = Math.min(chunk, ids.length - pos);
-      const win = ids.slice(pos, pos + commit + LOOKAHEAD);
       const t = performance.now();
-      const out = await session.run({
-        phoneme_chunk: new ort.Tensor("int64", BigInt64Array.from(win, BigInt), [1, win.length]),
-        voice_vec: vec,
-        commit_len: new ort.Tensor("int64", BigInt64Array.of(BigInt(commit)), [1]),
-        ...how,
-        ...states,
-      });
+      const audio = engine.streamStep(ids.slice(pos, pos + commit + LOOKAHEAD), commit);
       compute += performance.now() - t;
-      states = Object.fromEntries(Object.keys(states).map((k) => [k, out[`new_${k}`]]));
-      const audio = Float32Array.from(out.audio_chunk.data);
       first ??= performance.now() - t0;
       samples += audio.length;
       postMessage({ type: "audio", job, audio }, [audio.buffer]);
@@ -104,8 +71,8 @@ async function speak({ job, text, voice, style }) {
 onmessage = async ({ data }) => {
   try {
     if (data.type === "init") {
-      await boot(data);
-      postMessage({ type: "ready", controls: session.inputNames.includes("style") });
+      await boot();
+      postMessage({ type: "ready" });
       // Fetch what the first sentence would otherwise wait for; English data stays on demand.
       const { phonemizeVi, regionOf } = await g2p;
       if (data.voice) await Promise.all([loadVoice(data.voice), phonemizeVi("xin chào", regionOf(data.voice))]).catch(() => {});

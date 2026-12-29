@@ -62,7 +62,9 @@ sudo apt install libportaudio2  # Debian/Ubuntu
 
 Without it, `import sounddevice` fails with `PortAudio library not found`, and `dora-tts stream` waits for the full audio before playing it through a system player such as `aplay`.
 
-The original project's C++ engine (`native/ctts_engine.cpp`, `--backend ctts`) is included and is not built by default. It joins frames without `--smooth-joins`, so the Vietnamese voice buzzes more with it, and it has no speaking controls. Use ONNX for that voice.
+The C++ engine (`native/ctts_engine.cpp`, from the original project) runs the web page and is not built by default elsewhere. A model exported with `scripts/export_ctts.py --smooth-joins` sounds the same in it as in ONNX; without that flag the Vietnamese voice buzzes more. `--speed`, `--pitch`, `--pitch-range` and `--speaker` still need ONNX in Python.
+
+To build the web page: `scripts/build_engine_web.sh` (needs Emscripten), then `scripts/export_ctts.py --ckpt MODEL.pt --vocab vocab.json --out-dir DIR --voices NAME --smooth-joins`, then `scripts/build_web.sh DIR`. The page is in `out/web`.
 
 ## CLI Quickstart
 

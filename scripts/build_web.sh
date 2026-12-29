@@ -1,38 +1,25 @@
 #!/usr/bin/env bash
-# Assemble the static web tester into out/web from an ONNX export directory.
-# Usage: scripts/build_web.sh runs/vi/export [dora_v0_3_stream_int8.onnx]
+# Assemble the static web tester into out/web from a scripts/export_ctts.py directory.
+# Usage: scripts/build_web.sh runs/dora/ctts
+# Run scripts/build_engine_web.sh first.
 # Uses the Vietnamese + English phonemizer from scripts/build_uccharan_web.sh when out/uccharan_web exists.
-# Uses the small runtime from scripts/build_ort_web.sh when out/ort_web exists, else the stock one.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-EXPORT="${1:?export directory}"; MODEL="${2:-dora_v0_3_stream_int8.onnx}"; OUT=out/web; NPM=out/web_npm
-ORT=1.31.1; UCC=1.2.2
-if [ ! -d $NPM/node_modules/onnxruntime-web ]; then
-  mkdir -p $NPM && (cd $NPM && npm init -y >/dev/null && npm install --silent --ignore-scripts onnxruntime-web@$ORT uccharan@$UCC)
+EXPORT="${1:?export directory}"; OUT=out/web; NPM=out/web_npm; UCC=1.2.2
+[ -f out/engine_web/dora_engine.wasm ] || { echo "run scripts/build_engine_web.sh first" >&2; exit 1; }
+if [ ! -d $NPM/node_modules/uccharan ]; then
+  mkdir -p $NPM && (cd $NPM && npm init -y >/dev/null && npm install --silent --ignore-scripts uccharan@$UCC)
 fi
-rm -rf $OUT; mkdir -p $OUT/model/voices $OUT/vendor/ort $OUT/vendor/uccharan/{dist,data}
+rm -rf $OUT; mkdir -p $OUT/model/voices $OUT/vendor/engine $OUT/vendor/uccharan/{dist,data}
 cp web/*.html web/*.js $OUT/
-D=$NPM/node_modules/onnxruntime-web/dist
-cp $D/ort.wasm.min.mjs $D/ort-wasm-simd-threaded.{mjs,wasm} $OUT/vendor/ort/
-[ -z "${WEBGPU:-}" ] || cp $D/ort.webgpu.min.mjs $D/ort-wasm-simd-threaded.*.{mjs,wasm} $OUT/vendor/ort/
+cp out/engine_web/* $OUT/vendor/engine/
 U=$NPM/node_modules/uccharan
 cp $U/{index.js,packs.js,LICENSE,NOTICE} $OUT/vendor/uccharan/
 cp $U/dist/uccharan_wasm.js $U/dist/uccharan_wasm_bg.wasm $OUT/vendor/uccharan/dist/
 if [ -d out/uccharan_web ]; then cp out/uccharan_web/uccharan_wasm{.js,_bg.wasm} $OUT/vendor/uccharan/dist/; fi
 cp $U/data/{en-us,en-gb,kokoro-en-us}.ucd $OUT/vendor/uccharan/data/
 cp "$EXPORT/vocab.json" $OUT/model/
-[ -z "${WEBGPU:-}" ] || cp "$EXPORT/$MODEL" $OUT/model/model.onnx
-T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-cp "$EXPORT/$MODEL" "$T/model.onnx"
-"${PY:-.venv/bin/python}" -m onnxruntime.tools.convert_onnx_models_to_ort "$T" --enable_type_reduction \
-  --optimization_style Fixed --target_platform arm >/dev/null
-cp "$T/model.ort" $OUT/model/
-if [ -d out/ort_web ] && [ -z "${WEBGPU:-}" ]; then
-  # The small runtime holds only the listed kernels, so the model must not need others.
-  grep -v "^# - " "$T/required_operators_and_types.config" | diff - web/ort_ops.config >&2 ||
-    { echo "model needs other kernels: rerun scripts/build_ort_web.sh $EXPORT/$MODEL" >&2; exit 1; }
-  cp out/ort_web/ort-wasm-simd-threaded.{mjs,wasm} $OUT/vendor/ort/
-fi
+cp "$EXPORT/chotu_v0_3_int8.ctts" $OUT/model/model.ctts
 python3 - "$EXPORT/voices" $OUT/model <<'PY'
 import json, shutil, sys
 from pathlib import Path

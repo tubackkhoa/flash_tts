@@ -1514,9 +1514,10 @@ void Engine::init_dsp_buffers() {
     std::normal_distribution<float> nd(0.0f, 1.0f);
     noise_re_.resize(N_NOISE_FRAMES * N_BINS);
     noise_im_.resize(N_NOISE_FRAMES * N_BINS);
+    // Smooth joins fade the breath noise only once, so two overlapping frames sum to constant power.
     float buf[WIN_OUT];
     for (int fi = 0; fi < N_NOISE_FRAMES; ++fi) {
-        for (int n = 0; n < WIN_OUT; ++n) buf[n] = nd(rng) * w_sqrt_[n];
+        for (int n = 0; n < WIN_OUT; ++n) buf[n] = nd(rng) * (hdr_.smooth_joins ? 1.0f : w_sqrt_[n]);
         g_fft512.rfft(buf, &noise_re_[fi * N_BINS], &noise_im_[fi * N_BINS]);
     }
     creak_re_.resize(N_CREAK_FRAMES * N_BINS);
@@ -1598,6 +1599,23 @@ void Engine::set_threads(int n_threads) {
 #endif
 }
 
+void Engine::set_style(float speed, float semitones, float range) {
+    speed_ = clampf(speed, 0.5f, 2.0f);
+    semitones_ = clampf(semitones, -12.0f, 12.0f);
+    range_ = clampf(range, 0.0f, 2.0f);
+}
+
+int Engine::frames_of(float log_dur) const {
+    return std::max(1, static_cast<int>(std::llround(std::exp(clampf(log_dur - std::log(speed_), 0.0f, 4.5f)))));
+}
+
+float Engine::log_f0_of(float raw, float mean, float std) const {
+    float x = raw * std + mean;
+    float center = hdr_.pitch_center > 0.0f ? hdr_.pitch_center : mean;
+    x += (range_ - 1.0f) * (x - center) + semitones_ * 0.057762265f;  // ln(2) / 12
+    return clampf(x, 3.85f, 6.2f);
+}
+
 void Engine::init_stream(StreamState& st) const {
     st.enc_kv.init(hdr_.enc_loops, hdr_.enc_heads, hdr_.enc_window, hdr_.enc_dim / hdr_.enc_heads);
     st.dec_kv.init(hdr_.dec_loops, hdr_.dec_heads, hdr_.dec_window, hdr_.dec_dim / hdr_.dec_heads);
@@ -1613,6 +1631,7 @@ void Engine::init_stream(StreamState& st) const {
     st.phase = 0.0;
     st.ola_tail.assign(OLA_TAIL, 0.0f);
     st.noise_pos = 0;
+    st.f0_prev = 0.0f;
 }
 
 void Engine::run_block(const std::string& prefix,
@@ -1931,6 +1950,7 @@ void Engine::run_block_step(const std::string& prefix,
 void Engine::run_vocoder_frames(const float* voc_in,
                                 const float* next_x80,
                                 const float* lf0,
+                                int lf0_len,
                                 const float* voi,
                                 const float* mcep,
                                 const float* bap,
@@ -2143,17 +2163,36 @@ void Engine::run_vocoder_frames(const float* voc_in,
     // Precompute phase prefix-sum once (sequential, < 0.02 ms) so all T DSP frames are 100% independent!
     static thread_local std::vector<double> p_starts;
     static thread_local std::vector<float> y_frames_buf;
+    // Smooth joins: pitch moves in a straight line between frame centres instead of in steps, so overlapping
+    // frames agree on the phase of high harmonics. rise_in / rise_out: Hz from the frame before / to the next.
+    static thread_local std::vector<float> rise_in, rise_out;
+    const bool smooth = hdr_.smooth_joins != 0;
+    constexpr double MID = WIN_OUT / 2, HOP = HOP_80HZ;
+    rise_in.assign(T, 0.0f);
+    rise_out.assign(T, 0.0f);
+    if (smooth) {
+        float before = st ? st->f0_prev : 0.0f;
+        for (int t = 0; t < T; ++t) {
+            float f0 = std::exp(lf0[t]);
+            if (before > 0.0f) rise_in[t] = f0 - before;
+            rise_out[t] = std::exp(lf0[std::min(t + 1, lf0_len - 1)]) - f0;
+            before = f0;
+        }
+        if (st) st->f0_prev = before;
+    }
     p_starts.resize(T);
     for (int t = 0; t < T; ++t) {
         p_starts[t] = phase;
         float f0 = std::exp(clampf(lf0[t], 3.85f, 6.2f));
-        double dphi = (TWO_PI / FS) * f0 * HOP_80HZ;
+        double dphi = (TWO_PI / FS) * (f0 * HOP - rise_in[t] * MID * MID / (2.0 * HOP)
+                                       + rise_out[t] * (HOP - MID) * (HOP - MID) / (2.0 * HOP));
         dphi -= TWO_PI * std::floor(dphi / TWO_PI);
         phase += dphi;
         phase -= TWO_PI * std::floor(phase / TWO_PI);
     }
 
     const double* p_starts_ptr = p_starts.data();
+    const float *rise_in_ptr = rise_in.data(), *rise_out_ptr = rise_out.data();
     auto synth_frame = [&](int t, float* y_frame_out,
                            double* g_acc, double* r_acc, double* s_acc, double* i_acc) {
         double tg0 = g_acc ? now_ms() : 0.0;
@@ -2170,11 +2209,18 @@ void Engine::run_vocoder_frames(const float* voc_in,
         double scale_v = vc / rms;
 
         double cr = std::cos(p_start), ci = std::sin(p_start);
-        double wr = std::cos(omega), wi = std::sin(omega);
         double k_ang = k_nyq * p_start;
         double ckr = std::cos(k_ang), cki = std::sin(k_ang);
-        double kw_ang = k_nyq * omega;
-        double wkr = std::cos(kw_ang), wki = std::sin(kw_ang);
+        // One sample turns the phase by w; under smooth joins w itself turns by a, as the pitch rises or falls.
+        double wr, wi, wkr, wki, ar, ai, akr, aki;
+        auto turn = [&](double step, double accel) {
+            wr = std::cos(step), wi = std::sin(step);
+            wkr = std::cos(k_nyq * step), wki = std::sin(k_nyq * step);
+            ar = std::cos(accel), ai = std::sin(accel);
+            akr = std::cos(k_nyq * accel), aki = std::sin(k_nyq * accel);
+        };
+        const double bend_in = (TWO_PI / FS) * rise_in_ptr[t] / HOP, bend_out = (TWO_PI / FS) * rise_out_ptr[t] / HOP;
+        turn(omega + bend_in * (0.5 - MID), bend_in);
         double rkr = rk * r, rkr2 = rk * r2;
 
         float h_frame[WIN_OUT], xh_re[N_BINS], xh_im[N_BINS];
@@ -2182,19 +2228,32 @@ void Engine::run_vocoder_frames(const float* voc_in,
         float mcep_proj[2 * N_BINS], aper[N_BINS];
         float y_re[N_BINS], y_im[N_BINS];
 
-        for (int n = 0; n < WIN_OUT; ++n) {
-            double cos_t = cr, cos_k = ckr;
-            double cos_k1 = ckr * cr - cki * ci;
-            double num = r * cos_t - r2 - rkr * cos_k1 + rkr2 * cos_k;
-            double denom = 1.0 - 2.0 * r * cos_t + r2;
-            h_frame[n] = static_cast<float>((num / denom) * scale_v) * w_sqrt_[n];
-            double ncr = cr * wr - ci * wi;
-            ci = cr * wi + ci * wr;
-            cr = ncr;
-            double nckr = ckr * wkr - cki * wki;
-            cki = ckr * wki + cki * wkr;
-            ckr = nckr;
-        }
+        auto pulse = [&](int from, int to) {
+            for (int n = from; n < to; ++n) {
+                double cos_t = cr, cos_k = ckr;
+                double cos_k1 = ckr * cr - cki * ci;
+                double num = r * cos_t - r2 - rkr * cos_k1 + rkr2 * cos_k;
+                double denom = 1.0 - 2.0 * r * cos_t + r2;
+                h_frame[n] = static_cast<float>((num / denom) * scale_v) * w_sqrt_[n];
+                double ncr = cr * wr - ci * wi;
+                ci = cr * wi + ci * wr;
+                cr = ncr;
+                double nckr = ckr * wkr - cki * wki;
+                cki = ckr * wki + cki * wkr;
+                ckr = nckr;
+                if (smooth) {
+                    double nwr = wr * ar - wi * ai;
+                    wi = wr * ai + wi * ar;
+                    wr = nwr;
+                    double nwkr = wkr * akr - wki * aki;
+                    wki = wkr * aki + wki * akr;
+                    wkr = nwkr;
+                }
+            }
+        };
+        pulse(0, static_cast<int>(MID));
+        if (smooth) turn(omega + bend_out * 0.5, bend_out);
+        pulse(static_cast<int>(MID), WIN_OUT);
         double tg1 = g_acc ? now_ms() : 0.0;
         if (g_acc) *g_acc += tg1 - tg0;
 
@@ -2484,7 +2543,7 @@ std::vector<float> Engine::synthesize_ids(const std::vector<int>& phoneme_ids,
         std::vector<float> out;
         out.reserve(static_cast<size_t>(P) * 1400);
         const int chunk = 48;
-        const int la = 4;
+        const int la = hdr_.smooth_joins ? 16 : 4;  // 16 covers all the encoder looks ahead
         int pos = 0;
         while (pos < P) {
             int commit = std::min(chunk, P - pos);
@@ -2524,7 +2583,7 @@ std::vector<float> Engine::synthesize_ids(const std::vector<int>& phoneme_ids,
     std::vector<int> durs(P);
     int T = 0;
     for (int p = 0; p < P; ++p) {
-        durs[p] = std::max(1, static_cast<int>(std::llround(std::exp(clampf(log_dur[p], 0.0f, 4.5f)))));
+        durs[p] = frames_of(log_dur[p]);
         T += durs[p];
     }
     std::vector<float> dec_cat(T * (ed + N_POS_FEAT));
@@ -2562,7 +2621,7 @@ std::vector<float> Engine::synthesize_ids(const std::vector<int>& phoneme_ids,
     std::vector<float> lf0(T), voi(T), mcep(T * nm), bap(T * nb), voc_in(T * out_dim);
     for (int t = 0; t < T; ++t) {
         const float* r = raw_out.data() + t * out_dim;
-        lf0[t] = clampf(r[0] * lf0_std + lf0_mean, 3.85f, 6.2f);
+        lf0[t] = log_f0_of(r[0], lf0_mean, lf0_std);
         voi[t] = sigmoid(r[1]);
         float* vi = voc_in.data() + t * out_dim;
         vi[0] = (lf0[t] - 5.2f) * 2.5f;
@@ -2575,7 +2634,7 @@ std::vector<float> Engine::synthesize_ids(const std::vector<int>& phoneme_ids,
     double t3 = now_ms();
 
     std::vector<float> audio;
-    run_vocoder_frames(voc_in.data(), nullptr, lf0.data(), voi.data(), mcep.data(), bap.data(), T, nullptr, audio, prof);
+    run_vocoder_frames(voc_in.data(), nullptr, lf0.data(), T, voi.data(), mcep.data(), bap.data(), T, nullptr, audio, prof);
     if (prof) {
         prof->enc_ms = t1 - t0;
         prof->dur_ms = t2 - t1;
@@ -2621,12 +2680,14 @@ std::vector<float> Engine::stream_step(StreamState& st,
     std::vector<int> durs(chunk_len);
     int T_all = 0, T_commit = 0;
     for (int p = 0; p < chunk_len; ++p) {
-        durs[p] = std::max(1, static_cast<int>(std::llround(std::exp(clampf(log_dur[p], 0.0f, 4.5f)))));
+        durs[p] = frames_of(log_dur[p]);
         T_all += durs[p];
         if (p < commit_len) T_commit += durs[p];
     }
     // BIG WIN: Only decode committed frames + dec_lookahead (4 frames, NOT 50+ halo frames!)
-    int T_dec = std::min(T_all, T_commit + static_cast<int>(hdr_.dec_lookahead));
+    // Smooth joins wait for all the decoder's passes (and one vocoder frame) can see, as the ONNX export does.
+    int reach = static_cast<int>(hdr_.smooth_joins ? hdr_.dec_loops * hdr_.dec_lookahead + 1 : hdr_.dec_lookahead);
+    int T_dec = std::min(T_all, T_commit + reach);
 
     std::vector<float> dec_cat(T_dec * (ed + N_POS_FEAT));
     int cur = 0;
@@ -2664,7 +2725,7 @@ std::vector<float> Engine::stream_step(StreamState& st,
     std::vector<float> lf0(T_dec), voi(T_dec), mcep(T_dec * nm), bap(T_dec * nb), voc_in(T_dec * out_dim);
     for (int t = 0; t < T_dec; ++t) {
         const float* r = raw_out.data() + t * out_dim;
-        lf0[t] = clampf(r[0] * lf0_std + lf0_mean, 3.85f, 6.2f);
+        lf0[t] = log_f0_of(r[0], lf0_mean, lf0_std);
         voi[t] = sigmoid(r[1]);
         float* vi = voc_in.data() + t * out_dim;
         vi[0] = (lf0[t] - 5.2f) * 2.5f;
@@ -2677,7 +2738,7 @@ std::vector<float> Engine::stream_step(StreamState& st,
 
     const float* next_x80 = (T_dec > T_commit) ? (voc_in.data() + T_commit * out_dim) : nullptr;
     std::vector<float> audio;
-    run_vocoder_frames(voc_in.data(), next_x80, lf0.data(), voi.data(), mcep.data(), bap.data(), T_commit, &st, audio, nullptr);
+    run_vocoder_frames(voc_in.data(), next_x80, lf0.data(), T_dec, voi.data(), mcep.data(), bap.data(), T_commit, &st, audio, nullptr);
     return audio;
 }
 

@@ -48,6 +48,11 @@ export class ChotuWasm {
     this.mod._ctts_set_windows(encWindow | 0, decWindow | 0);
   }
 
+  /** speed 1 = as trained, pitch in semitones, range 1 = as trained. Kept until changed. */
+  setStyle(speed = 1, semitones = 0, range = 1) {
+    this.mod._ctts_set_style(speed, semitones, range);
+  }
+
   _readAudio(n) {
     if (n <= 0) return new Float32Array(0);
     const ptr = this.mod._ctts_get_audio_ptr();

@@ -47,7 +47,9 @@ struct Header {
     float silence_gate_thresh;
     float silence_gate_slope;
     uint32_t voc_lookahead;
-    uint32_t reserved[3];
+    uint32_t smooth_joins;  // 1 = join frames like training/export_onnx.py --smooth-joins; 0 in the original files
+    float pitch_center;     // log Hz that stays put when the pitch range changes; 0 = the model's mean
+    uint32_t reserved;
 };
 
 struct Tensor {
@@ -116,6 +118,7 @@ struct StreamState {
     double phase = 0.0;
     std::vector<float> ola_tail;   // [OLA_TAIL]
     int64_t noise_pos = 0;
+    float f0_prev = 0.0f;          // pitch of the last frame spoken; 0 = none yet (smooth joins only)
 };
 
 class Engine {
@@ -126,6 +129,8 @@ public:
     bool load_voice_memory(const uint8_t* buf, size_t size, std::string* err = nullptr);
     void set_windows(int enc_window, int dec_window);
     void set_threads(int n_threads);
+    // speed 1 = as trained, pitch in semitones, range 1 = as trained. Kept until changed.
+    void set_style(float speed, float semitones, float range);
     int num_threads() const { return n_threads_; }
 
     int enc_window() const { return static_cast<int>(hdr_.enc_window); }
@@ -151,6 +156,8 @@ public:
 private:
     const Tensor* get(const std::string& name) const;
     void init_dsp_buffers();
+    int frames_of(float log_dur) const;
+    float log_f0_of(float raw, float mean, float std) const;
     void run_block(const std::string& prefix,
                    const std::vector<float>& x,
                    int seq_len,
@@ -181,6 +188,7 @@ private:
     void run_vocoder_frames(const float* voc_in,
                             const float* next_x80,
                             const float* lf0,
+                            int lf0_len,  // frames in lf0: T, or more when later ones are known
                             const float* voi,
                             const float* mcep,
                             const float* bap,
@@ -192,6 +200,7 @@ private:
     Header hdr_{};
     double load_ms_ = 0.0;
     int n_threads_ = 1;
+    float speed_ = 1.0f, semitones_ = 0.0f, range_ = 1.0f;
     std::unordered_map<std::string, Tensor> tensors_;
 
     // Voice conditioning (loaded directly from baked FP16 voice .bin!)

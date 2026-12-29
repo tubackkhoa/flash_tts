@@ -41,7 +41,7 @@ footer { margin-top:40px; font-size:15px; color:var(--dim); } a { color:inherit;
   <label for="text">Câu cần đọc</label>
   <textarea id="text" maxlength="1000">bạn ngồi xuống đây nghỉ một chút rồi kể mình nghe những chuyện vui ở Hà Nội nhé.</textarea>
   <div class="row" id="voiceRow"><label for="voice" style="margin:0">Giọng</label><select id="voice"></select></div>
-  <div id="controls" hidden>
+  <div id="controls">
     <label>Tốc độ <output id="speedOut" for="speed"></output><input id="speed" type="range" min="0.6" max="1.6" step="0.05" value="1"></label>
     <label>Độ cao giọng <output id="pitchOut" for="pitch"></output><input id="pitch" type="range" min="-6" max="6" step="1" value="1"></label>
     <label>Lên xuống giọng <output id="rangeOut" for="range"></output><input id="range" type="range" min="0.4" max="1.6" step="0.1" value="1"></label>
@@ -55,7 +55,7 @@ footer { margin-top:40px; font-size:15px; color:var(--dim); } a { color:inherit;
   <p id="status" role="status">Đang tải mô hình…</p>
   <dl id="stats" hidden>
     <div><dt>Tiếng đầu tiên sau</dt><dd id="first"></dd></div>
-    <div><dt>Nhanh hơn thời gian thực</dt><dd id="speed"></dd></div>
+    <div><dt>Nhanh hơn thời gian thực</dt><dd id="rate"></dd></div>
     <div><dt>Độ dài</dt><dd id="length"></dd></div>
     <details style="grid-column:1/-1;margin:0"><summary>Phiên âm</summary><code id="phones"></code></details>
   </dl>

@@ -56,6 +56,10 @@ CTTS_EXPORT void ctts_h_set_threads(CttsHandle* h, int n_threads) {
     if (h) h->engine.set_threads(n_threads);
 }
 
+CTTS_EXPORT void ctts_h_set_style(CttsHandle* h, float speed, float semitones, float range) {
+    if (h) h->engine.set_style(speed, semitones, range);
+}
+
 CTTS_EXPORT int ctts_h_synthesize(CttsHandle* h, const int32_t* ids, int len) {
     if (!h) return 0;
     if (!ids || len <= 0) {
@@ -120,6 +124,10 @@ CTTS_EXPORT void ctts_set_windows(int enc_window, int dec_window) {
 
 CTTS_EXPORT void ctts_set_threads(int n_threads) {
     ctts_h_set_threads(&g_default, n_threads);
+}
+
+CTTS_EXPORT void ctts_set_style(float speed, float semitones, float range) {
+    ctts_h_set_style(&g_default, speed, semitones, range);
 }
 
 CTTS_EXPORT int ctts_synthesize(const int32_t* ids, int len) {
