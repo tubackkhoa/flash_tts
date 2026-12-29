@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from chotu_tts.cli._cli import main
+from dora_tts.cli._cli import main
 
 
 @pytest.mark.integration
@@ -22,7 +22,7 @@ def test_onnx_synth_and_stream(tmp_path, hf_assets):
 @pytest.mark.integration
 def test_all_voices_onnx(tmp_path):
     pytest.importorskip("onnxruntime")
-    from chotu_tts.cli.config import VOICES
+    from dora_tts.cli.config import VOICES
 
     for voice in VOICES:
         out = tmp_path / f"{voice}.wav"

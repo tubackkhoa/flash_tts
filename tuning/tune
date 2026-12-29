@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# The tuning agent's only command. See tuning/experiments.py.
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$root" && exec "$root/.local/harness-venv/bin/python" -W ignore -m tuning.experiments "$@"

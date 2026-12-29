@@ -10,9 +10,9 @@ import wave
 
 import numpy as np
 
-from chotu_tts import OnnxBackend, get_onnx_model_path, get_vocab_path, get_voice_path
+from dora_tts import OnnxBackend, get_onnx_model_path, get_vocab_path, get_voice_path
 
-TEXT = "Streaming works out of the box with Chotu-TTS."
+TEXT = "Streaming works out of the box with Dora-TTS."
 
 
 def _save_wav(path: str, chunks: list[np.ndarray], sample_rate: int) -> None:

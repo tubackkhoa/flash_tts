@@ -1,6 +1,6 @@
-# Chotu-TTS Training (v0.3)
+# Dora-TTS Training (v0.3)
 
-Training code for Chotu-TTS v0.3. Lives in the repo only (**not shipped** in the `chotu-tts` wheel). Shared model definitions live in `src/chotu_tts/models/`.
+Training code for Dora-TTS v0.3. Lives in the repo only (**not shipped** in the `dora-tts` wheel). Shared model definitions live in `src/dora_tts/models/`.
 
 ## Data Contract
 

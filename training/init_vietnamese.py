@@ -13,8 +13,8 @@ from pathlib import Path
 
 import torch
 
-from chotu_tts.cli.hub import get_pt_model_path
-from chotu_tts.cli.vi_g2p import VI_EXTRA_VOCAB, VI_TONES
+from dora_tts.cli.hub import get_pt_model_path
+from dora_tts.cli.vi_g2p import VI_EXTRA_VOCAB, VI_TONES
 
 SEED_VOICES = {
     "vn_trucly": "af_heart", "vn_minhquan": "am_michael",

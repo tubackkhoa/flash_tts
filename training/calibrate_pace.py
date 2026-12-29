@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from chotu_tts.models.v03 import ChotuV03Predictor
+from dora_tts.models.v03 import DoraV03Predictor
 from training.dataset import load_manifest, load_sample
 from training.train import _split
 
@@ -39,7 +39,7 @@ def main(argv: list[str] | None = None) -> int:
     voc = torch.load(args.vocoder, map_location="cpu", weights_only=False) if args.vocoder else ck
     cfg = ck.get("predictor_config") or ck["model_config"]
     sd = ck.get("predictor_state_dict") or ck["model_state_dict"]
-    model = ChotuV03Predictor(cfg).eval()
+    model = DoraV03Predictor(cfg).eval()
     model.load_state_dict(sd)
     pred, true = [], []
     with torch.inference_mode():

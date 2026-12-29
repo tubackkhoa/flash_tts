@@ -7,7 +7,7 @@ import wave
 
 import numpy as np
 
-from chotu_tts import OnnxBackend, get_onnx_model_path, get_vocab_path, get_voice_path
+from dora_tts import OnnxBackend, get_onnx_model_path, get_vocab_path, get_voice_path
 
 
 def main() -> None:
@@ -18,7 +18,7 @@ def main() -> None:
     voice_path = get_voice_path("af_heart")  # bf_* / bm_* switch G2P to British
 
     # Full waveform: float32 mono, 24 kHz, range [-1, 1].
-    audio = tts.synthesize("Hello from Chotu-TTS!", voice="af_heart", voice_path=voice_path)
+    audio = tts.synthesize("Hello from Dora-TTS!", voice="af_heart", voice_path=voice_path)
 
     pcm = (np.clip(audio, -1.0, 1.0) * 32767.0).astype(np.int16)
     with wave.open("hello.wav", "wb") as wf:

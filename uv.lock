@@ -455,7 +455,7 @@ wheels = [
 ]
 
 [[package]]
-name = "chotu-tts"
+name = "dora-tts"
 source = { editable = "." }
 dependencies = [
     { name = "huggingface-hub" },

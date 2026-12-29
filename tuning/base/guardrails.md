@@ -1,0 +1,3 @@
+- Trust a change only when it is larger than twice its error (`better`/`WORSE`), not `within noise`.
+- `naturalness` (UTMOS) rises on its own when `--w-utmos` is above 0. Believe it only when `quality` agrees.
+- Never hand in a model whose `char_err` or `buzz` is WORSE. `choose current` is a good answer when nothing is better.

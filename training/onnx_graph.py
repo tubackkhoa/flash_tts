@@ -1,4 +1,4 @@
-"""ONNX graph helpers used by the Chotu-TTS export pipeline.
+"""ONNX graph helpers used by the Dora-TTS export pipeline.
 
 These are model-independent utilities ported from the v0.3.4 export tooling:
 initializer deduplication, FP16 table packing, ORT basic optimization, and

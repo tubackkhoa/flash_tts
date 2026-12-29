@@ -1,4 +1,4 @@
-"""Minimal Chotu-TTS v0.3 predictor (native 80 Hz, 2 attention sinks).
+"""Minimal Dora-TTS v0.3 predictor (native 80 Hz, 2 attention sinks).
 
 This is a trimmed port of the v0.3.4 predictor architecture: the checkpoint uses
 ``dur_head``, ``dec_spk_proj``/``dec_film`` and a two-sink XSA-SWA block.  The
@@ -48,8 +48,25 @@ class SwiGLUFFN(nn.Module):
         return self.w_down(F.silu(gate) * up)
 
 
+class LayerWeights(nn.Module):
+    """The weights of one attention + feed-forward pass."""
+
+    def __init__(self, dim: int, ffn_mult: int = 2) -> None:
+        super().__init__()
+        self.norm1 = nn.LayerNorm(dim)
+        self.qkv = nn.Linear(dim, 3 * dim, bias=True)
+        self.out_proj = nn.Linear(dim, dim, bias=True)
+        self.norm2 = nn.LayerNorm(dim)
+        self.ffn = SwiGLUFFN(dim, ffn_mult=ffn_mult)
+
+
 class LoopedXSASWABlock(nn.Module):
-    """Weight-tied K-loop XSA-SWA block with ``num_sinks`` pinned NoPE slots."""
+    """K-loop XSA-SWA block with ``num_sinks`` pinned NoPE slots.
+
+    The loops share one set of weights by default. ``num_layers`` > 1 spreads them over that
+    many sets (4 loops with 2 sets: 0 0 1 1): a larger model with the same work per frame.
+    The first set keeps its old names, so single-set checkpoints load unchanged.
+    """
 
     def __init__(
         self,
@@ -61,9 +78,11 @@ class LoopedXSASWABlock(nn.Module):
         num_sinks: int = 2,
         ffn_mult: int = 2,
         rope_base: float = 10000.0,
+        num_layers: int = 1,
     ) -> None:
         super().__init__()
         assert dim % num_heads == 0
+        assert 1 <= num_layers <= num_loops
         head_dim = dim // num_heads
         assert head_dim % 2 == 0
 
@@ -90,6 +109,8 @@ class LoopedXSASWABlock(nn.Module):
         self.out_proj = nn.Linear(self.dim, self.dim, bias=True)
         self.norm2 = nn.LayerNorm(self.dim)
         self.ffn = SwiGLUFFN(self.dim, ffn_mult=ffn_mult)
+        self.num_layers = int(num_layers)
+        self.more = nn.ModuleList(LayerWeights(self.dim, ffn_mult) for _ in range(self.num_layers - 1))
 
         inv_freq = 1.0 / (
             rope_base ** (torch.arange(0, self.head_dim, 2, dtype=torch.float32) / self.head_dim)
@@ -97,6 +118,11 @@ class LoopedXSASWABlock(nn.Module):
         self.register_buffer("inv_freq", inv_freq, persistent=False)
         self._attn_bias_cache: dict[tuple[Any, ...], tuple[torch.Tensor, ...]] = {}
         self._step_const_cache: dict[tuple[torch.dtype, torch.device], tuple[torch.Tensor, torch.Tensor]] = {}
+
+    def layer(self, loop_idx: int) -> nn.Module:
+        """The module holding the weights that this loop uses."""
+        i = loop_idx * self.num_layers // self.num_loops
+        return self if i == 0 else self.more[i - 1]
 
     def _get_step_consts(self, dtype: torch.dtype, device: torch.device) -> tuple[torch.Tensor, torch.Tensor]:
         key = (dtype, device)
@@ -169,9 +195,10 @@ class LoopedXSASWABlock(nn.Module):
 
         h = x
         for loop_idx in range(self.num_loops):
-            h_in = self._film(self.norm1(h + self.loop_emb[loop_idx]), loop_idx, film)
+            layer = self.layer(loop_idx)
+            h_in = self._film(layer.norm1(h + self.loop_emb[loop_idx]), loop_idx, film)
 
-            qkv = self.qkv(h_in).view(bsz, seq_len, 3, self.num_heads, self.head_dim)
+            qkv = layer.qkv(h_in).view(bsz, seq_len, 3, self.num_heads, self.head_dim)
             q = apply_rope(qkv[:, :, 0].transpose(1, 2), cos, sin)
             k = apply_rope(qkv[:, :, 1].transpose(1, 2), cos, sin)
             v = qkv[:, :, 2].transpose(1, 2)
@@ -210,8 +237,8 @@ class LoopedXSASWABlock(nn.Module):
 
             z = exclusive_self_attention_proj(y, v)
             z = z.transpose(1, 2).contiguous().view(bsz, seq_len, self.dim)
-            h = h + self.out_proj(z)
-            h = h + self.ffn(self.norm2(h))
+            h = h + layer.out_proj(z)
+            h = h + layer.ffn(layer.norm2(h))
             if mask is not None:
                 h = h * mask.unsqueeze(-1)
         return h
@@ -259,9 +286,10 @@ class LoopedXSASWABlock(nn.Module):
         new_cache_layers: list[torch.Tensor] = []
 
         for loop_idx in range(self.num_loops):
-            h_in = self._film(self.norm1(h + self.loop_emb[loop_idx]), loop_idx, film)
+            layer = self.layer(loop_idx)
+            h_in = self._film(layer.norm1(h + self.loop_emb[loop_idx]), loop_idx, film)
 
-            qkv = self.qkv(h_in).view(bsz, chunk_len, 3, self.num_heads, self.head_dim)
+            qkv = layer.qkv(h_in).view(bsz, chunk_len, 3, self.num_heads, self.head_dim)
             q = apply_rope(qkv[:, :, 0].transpose(1, 2), cos, sin)
             k = apply_rope(qkv[:, :, 1].transpose(1, 2), cos, sin)
             v = qkv[:, :, 2].transpose(1, 2)
@@ -280,8 +308,8 @@ class LoopedXSASWABlock(nn.Module):
 
             z = exclusive_self_attention_proj(y, v)
             z = z.transpose(1, 2).contiguous().view(bsz, chunk_len, self.dim)
-            h = h + self.out_proj(z)
-            h = h + self.ffn(self.norm2(h))
+            h = h + layer.out_proj(z)
+            h = h + layer.ffn(layer.norm2(h))
 
             if c_end == 0:
                 k_new, v_new = k_cache, v_cache
@@ -296,8 +324,8 @@ class LoopedXSASWABlock(nn.Module):
         return h, torch.stack(new_cache_layers, dim=0), pos_off_t + c_len_t
 
 
-class ChotuV03Predictor(nn.Module):
-    """Chotu v0.3 predictor matching the released ``chotu_tts_v0_3.pt`` weights."""
+class DoraV03Predictor(nn.Module):
+    """Dora v0.3 predictor matching the released ``chotu_tts_v0_3.pt`` weights."""
 
     def __init__(self, cfg: dict[str, Any] | None = None) -> None:
         super().__init__()
@@ -311,12 +339,14 @@ class ChotuV03Predictor(nn.Module):
         self.enc_heads = int(c.get("enc_heads", 4))
         self.enc_loops = int(c.get("enc_loops", 4))
         self.enc_sinks = int(c.get("enc_sinks", 2))
+        self.enc_layers = int(c.get("enc_layers", 1))  # sets of weights the loops are spread over
         self.enc_window = int(c.get("enc_window", 60))
         self.enc_lookahead = int(c.get("enc_lookahead", 2))
         self.dec_dim = int(c.get("dec_dim", 160))
         self.dec_heads = int(c.get("dec_heads", 4))
         self.dec_loops = int(c.get("dec_loops", 4))
         self.dec_sinks = int(c.get("dec_sinks", 2))
+        self.dec_layers = int(c.get("dec_layers", 1))  # sets of weights the loops are spread over
         self.dec_window = int(c.get("dec_window", 122))
         self.dec_lookahead = int(c.get("dec_lookahead", 4))
         self.film_hidden = int(c.get("film_hidden", 16))
@@ -334,6 +364,7 @@ class ChotuV03Predictor(nn.Module):
             window=self.enc_window,
             lookahead=self.enc_lookahead,
             num_sinks=self.enc_sinks,
+            num_layers=self.enc_layers,
         )
         self.dur_head = nn.Sequential(
             nn.Linear(self.enc_dim, 32),
@@ -355,6 +386,7 @@ class ChotuV03Predictor(nn.Module):
             window=self.dec_window,
             lookahead=self.dec_lookahead,
             num_sinks=self.dec_sinks,
+            num_layers=self.dec_layers,
         )
         # lf0 + voicing + mcep + bap + latent + energy
         self.out_dim = 2 + self.n_mcep + self.n_bap + self.n_latent + 1
@@ -375,12 +407,14 @@ class ChotuV03Predictor(nn.Module):
             "enc_heads": self.enc_heads,
             "enc_loops": self.enc_loops,
             "enc_sinks": self.enc_sinks,
+            "enc_layers": self.enc_layers,
             "enc_window": self.enc_window,
             "enc_lookahead": self.enc_lookahead,
             "dec_dim": self.dec_dim,
             "dec_heads": self.dec_heads,
             "dec_loops": self.dec_loops,
             "dec_sinks": self.dec_sinks,
+            "dec_layers": self.dec_layers,
             "dec_window": self.dec_window,
             "dec_lookahead": self.dec_lookahead,
             "film_hidden": self.film_hidden,

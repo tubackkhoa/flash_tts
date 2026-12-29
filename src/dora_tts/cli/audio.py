@@ -89,6 +89,6 @@ def play_audio(audio: np.ndarray, sample_rate: int) -> None:
             pass
 
     raise RuntimeError(
-        "No audio playback backend available. Install with `pip install chotu-tts[play]` "
+        "No audio playback backend available. Install with `pip install -e .[play]` "
         "or pass --out <file.wav>."
     )

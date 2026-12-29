@@ -18,11 +18,11 @@ from pathlib import Path
 import soundfile as sf
 import torch
 
-from chotu_tts.cli.hub import get_vocab_path
-from chotu_tts.cli.textnorm import text_to_phoneme_ids
-from chotu_tts.models.v03 import ChotuV03Predictor, ChotuV03Vocoder
+from dora_tts.cli.hub import get_vocab_path
+from dora_tts.cli.textnorm import text_to_phoneme_ids
+from dora_tts.models.v03 import DoraV03Predictor, DoraV03Vocoder
 
-TEXT = "Hello, this is Chotu speaking from a training checkpoint."
+TEXT = "Hello, this is Dora speaking from a training checkpoint."
 VOICE = "af_heart"
 VOICES = (
     "af_heart", "af_bella", "af_nicole", "am_adam",
@@ -30,20 +30,20 @@ VOICES = (
 )
 
 
-def _load_predictor(path: Path) -> ChotuV03Predictor:
+def _load_predictor(path: Path) -> DoraV03Predictor:
     ck = torch.load(path, map_location="cpu", weights_only=False)
     cfg = ck.get("model_config") or ck.get("predictor_config") or {}
     sd = ck.get("model_state_dict") or ck.get("predictor_state_dict")
     if sd is None:
         raise KeyError(f"{path}: no model_state_dict/predictor_state_dict")
-    model = ChotuV03Predictor(cfg)
+    model = DoraV03Predictor(cfg)
     model.load_state_dict(sd)
     return model.eval()
 
 
 def _load_vocoder(path: Path):
     ck = torch.load(path, map_location="cpu", weights_only=False)
-    voc = ChotuV03Vocoder(ck.get("vocoder_config") or {})
+    voc = DoraV03Vocoder(ck.get("vocoder_config") or {})
     voc.load_state_dict(ck["vocoder_state_dict"])
     spk_emb = None
     if ck.get("spk_emb_state_dict"):
@@ -90,7 +90,7 @@ def main(argv: list[str] | None = None) -> int:
         ("s2_decoder", "s2", "s3", False),
         ("s3_e2e", "s3", "s3", True),
     ]
-    preds: dict[str, ChotuV03Predictor] = {}
+    preds: dict[str, DoraV03Predictor] = {}
     vocs: dict[str, tuple] = {}
     for name, p, v, use_vt in jobs:
         if not ck[p].exists() or not ck[v].exists():

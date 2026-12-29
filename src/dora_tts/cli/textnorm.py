@@ -18,7 +18,7 @@ def _get_g2p(british: bool):
         import uccharan  # type: ignore
     except Exception as e:  # pragma: no cover
         raise RuntimeError(
-            "Text-to-phoneme dependency missing. Install with `pip install chotu-tts[onnx]` "
+            "Text-to-phoneme dependency missing. Install with `pip install -e .[onnx]` "
             "(or add uccharan)."
         ) from e
 
@@ -31,7 +31,7 @@ def _get_g2p(british: bool):
 
 
 def text_to_phoneme_ids(text: str, vocab_path: str | Path, voice: str) -> list[int]:
-    """Convert text to Chotu v0.3 phoneme IDs (BOS + phonemes + EOS)."""
+    """Convert text to Dora v0.3 phoneme IDs (BOS + phonemes + EOS)."""
     text = " ".join(text.strip().split())
     if not text:
         raise ValueError("Text is empty.")

@@ -1,4 +1,4 @@
-"""Extract 80 Hz acoustic features for Chotu-TTS v0.3 training data.
+"""Extract 80 Hz acoustic features for Dora-TTS v0.3 training data.
 
 Input:  manifest.jsonl from build_manifest.py (rows with text, audio_path, voice,
         and optionally durations from Kokoro alignment).
@@ -35,6 +35,7 @@ VI_VOICES = ["vn_trucly", "vn_minhquan", "vs_thuydung", "vs_adam"]
 _WORKER_VOCAB: Path | None = None
 _WORKER_FEATS_DIR: Path | None = None
 _WORKER_COMPRESS: bool = False
+_WORKER_CLEAN_PITCH: bool = False
 
 
 def _read_wav(path: str | Path) -> np.ndarray:
@@ -101,17 +102,18 @@ def _save_npz(path: Path, compress: bool, **arrays) -> None:
         np.savez(path, **arrays)
 
 
-def _worker_init(vocab_path: str, feats_dir: str, compress: bool) -> None:
-    global _WORKER_VOCAB, _WORKER_FEATS_DIR, _WORKER_COMPRESS
+def _worker_init(vocab_path: str, feats_dir: str, compress: bool, clean_pitch: bool = False) -> None:
+    global _WORKER_VOCAB, _WORKER_FEATS_DIR, _WORKER_COMPRESS, _WORKER_CLEAN_PITCH
     _WORKER_VOCAB = Path(vocab_path)
     _WORKER_FEATS_DIR = Path(feats_dir)
     _WORKER_COMPRESS = compress
+    _WORKER_CLEAN_PITCH = clean_pitch
 
 
 def _extract_one(task: tuple[int, dict, bool, float | None, float | None]) -> tuple[int, dict, np.ndarray | None]:
     """Extract one clip. Returns (index, output_record, raw_log_energy_or_None)."""
     idx, row, resume, e_mean, e_std = task
-    from chotu_tts.cli.textnorm import text_to_phoneme_ids
+    from dora_tts.cli.textnorm import text_to_phoneme_ids
 
     assert _WORKER_VOCAB is not None and _WORKER_FEATS_DIR is not None
     clip_id = row.get("id", "clip")
@@ -156,7 +158,7 @@ def _extract_one(task: tuple[int, dict, bool, float | None, float | None]) -> tu
         raise ValueError(f"{clip_id}: durations sum {int(durs.sum())} != frames {t80}")
 
     le = compute_log_energy_80hz(wav, t80)
-    feats = extract_80hz_features(wav, t80)
+    feats = extract_80hz_features(wav, t80, _WORKER_CLEAN_PITCH)
     for name, arr in (
         ("mcep", feats["mcep"]),
         ("bap", feats["bap"]),
@@ -241,14 +243,17 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Extract 80 Hz features from a v0.3 manifest")
     ap.add_argument("--manifest", required=True)
     ap.add_argument("--out-dir", required=True)
-    ap.add_argument("--vocab", default=None, help="vocab.json (defaults to chotu_tts.cli.config v0.3)")
+    ap.add_argument("--vocab", default=None, help="vocab.json (defaults to dora_tts.cli.config v0.3)")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--workers", type=int, default=default_workers, help="Number of worker processes")
     ap.add_argument("--compress", action="store_true", help="Use np.savez_compressed (smaller files, slower)")
     ap.add_argument("--resume", action="store_true", help="Skip clips that already have extracted .npz files")
+    ap.add_argument("--clean-pitch", action="store_true",
+                    help="Treat frames far above the clip's median pitch as unvoiced: mostly noisy consonants "
+                         "the pitch tracker mistook for a high voice")
     args = ap.parse_args(argv)
 
-    from chotu_tts.cli.hub import get_vocab_path
+    from dora_tts.cli.hub import get_vocab_path
 
     manifest = Path(args.manifest)
     out_dir = Path(args.out_dir)
@@ -302,7 +307,7 @@ def main(argv: list[str] | None = None) -> int:
         ProcessPoolExecutor(
             max_workers=workers,
             initializer=_worker_init,
-            initargs=(vocab_path, str(feats_dir), bool(args.compress)),
+            initargs=(vocab_path, str(feats_dir), bool(args.compress), args.clean_pitch),
         )
         if workers > 1
         else _NullCtx()
@@ -310,7 +315,7 @@ def main(argv: list[str] | None = None) -> int:
         pbar = _make_pbar(len(tasks), "extract")
         try:
             if ex is None:
-                _worker_init(vocab_path, str(feats_dir), bool(args.compress))
+                _worker_init(vocab_path, str(feats_dir), bool(args.compress), args.clean_pitch)
                 for t in tasks:
                     results.append(_extract_one(t))
                     if pbar is not None:

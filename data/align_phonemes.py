@@ -118,7 +118,7 @@ def main() -> int:
     rows = [r for r in rows if (Path(args.wavs) / f"{r['id']}.wav").exists()]
     rows = rows[: args.limit or None]
     if args.region:
-        from chotu_tts.cli.vi_g2p import phonemize_vi
+        from dora_tts.cli.vi_g2p import phonemize_vi
 
         for r in rows:
             r["phonemes"] = phonemize_vi(r["text"], args.region, normalized=True)

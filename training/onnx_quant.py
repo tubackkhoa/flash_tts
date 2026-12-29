@@ -1,4 +1,4 @@
-"""ONNX quantization helpers for the Chotu-TTS export pipeline.
+"""ONNX quantization helpers for the Dora-TTS export pipeline.
 
 ``pack_inits_int8_and_fp16`` shrinks a dynamically-quantized model further by
 INT8-packing selected static tables (with a Cast+Mul dequant) and FP16-packing

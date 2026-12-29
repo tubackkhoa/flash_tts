@@ -1,4 +1,4 @@
-"""Chotu-TTS: small, fast, streaming text-to-speech."""
+"""Dora-TTS: small, fast, streaming text-to-speech."""
 
 from .._version import __version__
 

@@ -44,8 +44,8 @@ def tensors(ckpt: Path, voice: int) -> dict[str, np.ndarray]:
 
 
 def check(model: Path, weights: Path) -> None:
-    from chotu_tts import OnnxBackend
-    from chotu_tts.cli.textnorm import text_to_phoneme_ids
+    from dora_tts import OnnxBackend
+    from dora_tts.cli.textnorm import text_to_phoneme_ids
     from native.serve import Engine
 
     vocab = weights.with_name("vocab.json")

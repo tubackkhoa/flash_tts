@@ -8,18 +8,18 @@ try:
     import torch
 except Exception as exc:  # pragma: no cover - only when torch is not installed
     raise RuntimeError(
-        "PyTorch is required for the PyTorch backend. Install with `pip install chotu-tts[torch]`."
+        "PyTorch is required for the PyTorch backend. Install with `pip install -e .[torch]`."
     ) from exc
 
 from .base import Backend
-from chotu_tts.cli.hub import get_vocab_path, get_voice_path
-from chotu_tts.cli.models import ChotuV03Predictor, ChotuV03Vocoder
-from chotu_tts.cli.textnorm import text_to_phoneme_ids
-from chotu_tts.cli.voices import load_voice
+from dora_tts.cli.hub import get_vocab_path, get_voice_path
+from dora_tts.cli.models import DoraV03Predictor, DoraV03Vocoder
+from dora_tts.cli.textnorm import text_to_phoneme_ids
+from dora_tts.cli.voices import load_voice
 
 
 class TorchBackend(Backend):
-    """PyTorch backend for Chotu-TTS v0.3 (predictor + DSP neural vocoder)."""
+    """PyTorch backend for Dora-TTS v0.3 (predictor + DSP neural vocoder)."""
 
     def __init__(
         self,
@@ -36,8 +36,8 @@ class TorchBackend(Backend):
         self.num_threads = torch.get_num_threads()
 
         ckpt = torch.load(self.model_path, map_location="cpu", weights_only=False)
-        self.predictor = ChotuV03Predictor(ckpt["predictor_config"])
-        self.vocoder = ChotuV03Vocoder(ckpt["vocoder_config"])
+        self.predictor = DoraV03Predictor(ckpt["predictor_config"])
+        self.vocoder = DoraV03Vocoder(ckpt["vocoder_config"])
         self.predictor.load_state_dict(ckpt["pred_state_dict"], strict=True)
         self.vocoder.load_state_dict(ckpt["vocoder_state_dict"], strict=True)
         self.predictor.to(self.device).eval()

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
-<title>Chotu TTS tiếng Việt</title>
+<title>Dora TTS tiếng Việt</title>
 <style>
 :root { color-scheme: light dark; --bg:#f7f8f6; --card:#fff; --ink:#1b2420; --dim:#5d6a63; --line:#d9dfda; --accent:#0f6b4f; --on:#fff; }
 @media (prefers-color-scheme: dark) { :root { --bg:#121715; --card:#1a211e; --ink:#e8eeea; --dim:#9aa8a0; --line:#2e3833; --accent:#5cc79f; --on:#0c1a14; } }
@@ -27,21 +27,30 @@ button:disabled { opacity:.5; cursor:default; }
 #status { margin:18px 0 0; min-height:1.6em; }
 dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:16px; margin:20px 0 0; padding-top:20px; border-top:1px solid var(--line); }
 dt { color:var(--dim); font-size:15px; } dd { margin:0; font-size:22px; font-weight:600; font-variant-numeric:tabular-nums; }
+#controls { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:16px; margin-top:18px; align-items:end; }
+#controls label { margin:0; font-size:15px; } #controls output { float:right; font-weight:400; color:var(--dim); font-variant-numeric:tabular-nums; }
+#controls input { width:100%; accent-color:var(--accent); }
 details { margin-top:18px; color:var(--dim); } code { overflow-wrap:anywhere; }
 footer { margin-top:40px; font-size:15px; color:var(--dim); } a { color:inherit; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Chotu TTS tiếng Việt</h1>
+  <h1>Dora TTS tiếng Việt</h1>
   <p>Gõ một câu rồi nghe thử. Văn bản không rời khỏi máy bạn. Giọng đọc do máy tạo ra.</p>
   <label for="text">Câu cần đọc</label>
   <textarea id="text" maxlength="1000">bạn ngồi xuống đây nghỉ một chút rồi kể mình nghe những chuyện vui ở Hà Nội nhé.</textarea>
   <div class="row" id="voiceRow"><label for="voice" style="margin:0">Giọng</label><select id="voice"></select></div>
+  <div id="controls" hidden>
+    <label>Tốc độ <output id="speedOut" for="speed"></output><input id="speed" type="range" min="0.6" max="1.6" step="0.05" value="1"></label>
+    <label>Độ cao giọng <output id="pitchOut" for="pitch"></output><input id="pitch" type="range" min="-6" max="6" step="1" value="1"></label>
+    <label>Lên xuống giọng <output id="rangeOut" for="range"></output><input id="range" type="range" min="0.4" max="1.6" step="0.1" value="1"></label>
+    <button id="reset" type="button">Về mặc định</button>
+  </div>
   <div class="row">
     <button id="speak" disabled>Đọc</button>
     <button id="stop" disabled>Dừng</button>
-    <a id="download" class="button" download="chotu-tts.wav" hidden>Tải WAV</a>
+    <a id="download" class="button" download="dora-tts.wav" hidden>Tải WAV</a>
   </div>
   <p id="status" role="status">Đang tải mô hình…</p>
   <dl id="stats" hidden>
