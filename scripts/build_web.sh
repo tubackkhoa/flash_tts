@@ -20,7 +20,7 @@ if [ -d out/uccharan_web ]; then cp out/uccharan_web/uccharan_wasm{.js,_bg.wasm}
 cp $U/data/{en-us,en-gb,kokoro-en-us}.ucd $OUT/vendor/uccharan/data/
 cp "$EXPORT/vocab.json" $OUT/model/
 python3 - $OUT/model "$@" <<'PY'
-import json, shutil, sys
+import json, shutil, sys, zlib
 from pathlib import Path
 out, exports = Path(sys.argv[1]), [Path(p) for p in sys.argv[2:]]
 LABELS = {"vn_trucly": "Trúc Ly (nữ, Bắc)", "vn_minhquan": "Minh Quân (nam, Bắc)",
@@ -35,8 +35,11 @@ for folder, label, bits, export in zip(
         ["full", "fast"], ["Hay nhất, 8 bit", "Siêu nhanh, 4 bit"], [8, 4], exports):
     (out / folder / "voices").mkdir(parents=True)
     shutil.copy(export / f"chotu_v0_3_int{bits}.ctts", out / folder / "model.ctts")
-    models.append({"id": folder, "label": label, "bytes": (out / folder / "model.ctts").stat().st_size})
-(out / "models.json").write_text(json.dumps(models, ensure_ascii=False))
+    # GitHub Pages sends files gzipped (level 5): show what is really downloaded
+    size = len(zlib.compress((out / folder / "model.ctts").read_bytes(), 5))
+    models.append({"id": folder, "label": label, "download": size})
+# The page starts with the first one: the fast 4-bit model when there is one.
+(out / "models.json").write_text(json.dumps(models[::-1], ensure_ascii=False))
 voices = []
 for i, f in enumerate(bins):
     vid = f.stem if f.stem in LABELS else list(LABELS)[i]
