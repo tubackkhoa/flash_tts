@@ -13,11 +13,23 @@ g2p.catch(() => {}); // boot() reports it
 // with and words come out less clearly. The model skips frame work for phonemes this far ahead.
 const LOOKAHEAD = 16;
 let engine, vocab;
-const voices = {};
-let current = 0;
+const voices = {}, models = {};
+let current = 0, loaded;
 
-async function boot() {
-  const wasm = bytes("./vendor/engine/flash_engine.wasm"), model = bytes("./model/model.ctts");
+// Each model has its own folder: the file and the voices made for it. Fetched when first chosen.
+const loadModel = (dir) => (models[dir] ??= bytes(`./model/${dir}/model.ctts`).catch((e) => { delete models[dir]; throw e; }));
+async function useModel(dir) {
+  const file = await loadModel(dir);
+  return () => {
+    if (loaded === dir) return;
+    engine.loadModel(file);
+    engine.setWindows(60, 122); // the context the model was trained with
+    loaded = dir;
+  };
+}
+
+async function boot(dir) {
+  const wasm = bytes("./vendor/engine/flash_engine.wasm"), model = loadModel(dir);
   const [{ default: create }, { ChotuWasm }, , v] = await Promise.all([
     import("./vendor/engine/flash_engine.mjs"),
     import("./vendor/engine/chotu_wasm.js"),
@@ -27,18 +39,19 @@ async function boot() {
   ]);
   vocab = v;
   engine = await ChotuWasm.create(create, await model, null, { wasmBinary: await wasm });
-  engine.setWindows(60, 122); // the context the model was trained with
+  engine.setWindows(60, 122);
+  loaded = dir;
 }
 
-const loadVoice = (id) => (voices[id] ??= bytes(`./model/voices/${id}.bin`));
+const loadVoice = (dir, id) => (voices[`${dir}/${id}`] ??= bytes(`./model/${dir}/voices/${id}.bin`));
 
 const splitSentences = (t) =>
   (t.match(/[^.!?…\n]+[.!?…]*/gu) ?? []).map((s) => s.trim()).filter((s) => /[\p{L}\p{N}]/u.test(s));
 
-async function speak({ job, text, voice, style }) {
+async function speak({ job, text, model, voice, style }) {
   const { phonemizeVi, regionOf, toIds } = await g2p;
   const t0 = performance.now();
-  const vec = await loadVoice(voice);
+  const [switchModel, vec] = await Promise.all([useModel(model), loadVoice(model, voice)]);
   let first = null, samples = 0, compute = 0;
   const phonesOut = [];
   for (const sentence of splitSentences(text.replace(/(\d)\.(?=\d)/g, "$1"))) {
@@ -47,6 +60,7 @@ async function speak({ job, text, voice, style }) {
     const ids = toIds(phones, vocab);
     if (job !== current) return;
     // Set for every sentence: a newer request may have used the engine in between.
+    switchModel();
     engine.loadVoice(vec);
     engine.setStyle(...style); // speed, pitch in semitones, pitch range
     engine.streamInit();
@@ -71,11 +85,14 @@ async function speak({ job, text, voice, style }) {
 onmessage = async ({ data }) => {
   try {
     if (data.type === "init") {
-      await boot();
+      await boot(data.model);
       postMessage({ type: "ready" });
       // Fetch what the first sentence would otherwise wait for; English data stays on demand.
       const { phonemizeVi, regionOf } = await g2p;
-      if (data.voice) await Promise.all([loadVoice(data.voice), phonemizeVi("xin chào", regionOf(data.voice))]).catch(() => {});
+      if (data.voice) await Promise.all([loadVoice(data.model, data.voice), phonemizeVi("xin chào", regionOf(data.voice))]).catch(() => {});
+    } else if (data.type === "model") {
+      await Promise.all([loadModel(data.model), loadVoice(data.model, data.voice)]);
+      postMessage({ type: "model", model: data.model });
     } else if (data.type === "stop") {
       current = data.job;
     } else {

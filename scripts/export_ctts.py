@@ -8,6 +8,8 @@ Supports:
   - fp32: raw float32 weights
   - int8: per-row symmetric INT8 weights + FP32 row scales (2D+ linear/conv/emb)
           while tiny 1D biases, norms, loop_emb, sink_k/v stay FP32.
+  - int4: --int4, large layers at 4 bits as in training/quant4.py, the rest as in int8.
+          The engine unpacks them to fp32 on load. Train with quant4.py first.
 """
 from __future__ import annotations
 
@@ -22,6 +24,7 @@ import numpy as np
 import torch
 
 from flash_tts.models.v03 import FlashV03Predictor, FlashV03Vocoder
+from training.quant4 import is_large, quantize
 
 DEFAULT_CKPT = (
     Path.home()
@@ -42,19 +45,30 @@ def _should_quant_int8(name: str, arr: np.ndarray) -> bool:
     return True
 
 
+def _pack_int4(arr: np.ndarray) -> bytes:
+    """A float16 scale per group of 32 weights in a row, then two weights per byte."""
+    q, scale = quantize(torch.from_numpy(arr))
+    levels = (q.numpy().reshape(len(q), -1)[:, : arr[0].size] + 8).astype(np.uint8)
+    if levels.shape[1] % 2:
+        levels = np.pad(levels, ((0, 0), (0, 1)), constant_values=8)
+    return scale.numpy().astype(np.float16).tobytes() + (levels[:, ::2] | levels[:, 1::2] << 4).tobytes()
+
+
 def pack_ctts(
     out_path: Path,
     header_fields: dict,
     tensors: list[tuple[str, np.ndarray]],
     int8_mode: bool,
+    int4_mode: bool = False,
 ) -> dict:
+    int8_mode = int8_mode or int4_mode
     # 128-byte fixed header:
     # 4s magic, 25 uint32, 2 float32, voc_lookahead + smooth_joins, float32 pitch_center, 1 reserved = 128 B
     hdr_bytes = struct.pack(
         "<4s25I2f2IfI",
         b"CTTS",
         1,  # version
-        1 if int8_mode else 0,  # flags
+        2 if int4_mode else 1 if int8_mode else 0,  # flags
         len(tensors),
         int(header_fields["vocab_size"]),
         int(header_fields["pad_id"]),
@@ -89,11 +103,16 @@ def pack_ctts(
 
     # Build directory entries + aligned payload.
     encoded: list[tuple[str, int, tuple[int, ...], bytes]] = []
+    n_i4 = 0
     n_i8 = 0
     n_f16 = 0
     n_f32 = 0
     for name, arr in tensors:
         arr = np.ascontiguousarray(arr.astype(np.float32))
+        if int4_mode and is_large(name, torch.from_numpy(arr)):
+            encoded.append((name, 3, tuple(int(d) for d in arr.shape), _pack_int4(arr)))
+            n_i4 += 1
+            continue
         if int8_mode and name == "voc.stem.0.weight" and arr.ndim == 3:
             # Unfold [O, I, K] -> [O, K*I] so C++ runs INT8 linear_tensor directly!
             arr = np.ascontiguousarray(arr.transpose(0, 2, 1).reshape(arr.shape[0], -1))
@@ -149,6 +168,7 @@ def pack_ctts(
     return {
         "path": str(out_path),
         "tensors": len(encoded),
+        "int4_tensors": n_i4,
         "int8_tensors": n_i8,
         "fp16_tensors": n_f16,
         "fp32_tensors": n_f32,
@@ -167,6 +187,7 @@ def main() -> None:
     ap.add_argument("--voices", nargs="+", metavar="NAME", help="Voice names in training order")
     ap.add_argument("--smooth-joins", action="store_true", help="As in training/export_onnx.py: less buzz")
     ap.add_argument("--pitch-center", type=float, default=0.0, metavar="HZ", help="As in training/export_onnx.py")
+    ap.add_argument("--int4", action="store_true", help="Also write chotu_v0_3_int4.ctts")
     args = ap.parse_args()
 
     ck = torch.load(args.ckpt, map_location="cpu", weights_only=False)
@@ -266,7 +287,10 @@ def main() -> None:
         shutil.copy(args.vocab, args.out_dir / "vocab.json")
     info_f32 = pack_ctts(args.out_dir / "chotu_v0_3_fp32.ctts", hdr, tensors, int8_mode=False)
     info_i8 = pack_ctts(args.out_dir / "chotu_v0_3_int8.ctts", hdr, tensors, int8_mode=True)
-    print(json.dumps({"voices": len(voices), "fp32": info_f32, "int8": info_i8}, indent=2))
+    info = {"voices": len(voices), "fp32": info_f32, "int8": info_i8}
+    if args.int4:
+        info["int4"] = pack_ctts(args.out_dir / "chotu_v0_3_int4.ctts", hdr, tensors, int8_mode=True, int4_mode=True)
+    print(json.dumps(info, indent=2))
 
 
 if __name__ == "__main__":

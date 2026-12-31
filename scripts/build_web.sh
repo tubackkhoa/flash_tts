@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # Assemble the static web tester into out/web from a scripts/export_ctts.py directory.
-# Usage: scripts/build_web.sh runs/flash/ctts
+# Usage: scripts/build_web.sh runs/flash/ctts [4-bit export directory]
 # Run scripts/build_engine_web.sh first.
 # Uses the Vietnamese + English phonemizer from scripts/build_uccharan_web.sh when out/uccharan_web exists.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-EXPORT="${1:?export directory}"; SITE=out/web; OUT=$SITE/new; NPM=out/web_npm; UCC=1.2.2
+EXPORT="${1:?export directory}"; SMALL="${2:-}"; SITE=out/web; OUT=$SITE/new; NPM=out/web_npm; UCC=1.2.2
 [ -f out/engine_web/flash_engine.wasm ] || { echo "run scripts/build_engine_web.sh first" >&2; exit 1; }
 if [ ! -d $NPM/node_modules/uccharan ]; then
   mkdir -p $NPM && (cd $NPM && npm init -y >/dev/null && npm install --silent --ignore-scripts uccharan@$UCC)
 fi
-rm -rf $SITE; mkdir -p $OUT/model/voices $OUT/vendor/engine $OUT/vendor/uccharan/{dist,data}
+rm -rf $SITE; mkdir -p $OUT/model $OUT/vendor/engine $OUT/vendor/uccharan/{dist,data}
 cp web/*.js $OUT/
 cp out/engine_web/{flash_engine.mjs,flash_engine.wasm,chotu_wasm.js} $OUT/vendor/engine/
 U=$NPM/node_modules/uccharan
@@ -19,21 +19,28 @@ cp $U/dist/uccharan_wasm.js $U/dist/uccharan_wasm_bg.wasm $OUT/vendor/uccharan/d
 if [ -d out/uccharan_web ]; then cp out/uccharan_web/uccharan_wasm{.js,_bg.wasm} $OUT/vendor/uccharan/dist/; fi
 cp $U/data/{en-us,en-gb,kokoro-en-us}.ucd $OUT/vendor/uccharan/data/
 cp "$EXPORT/vocab.json" $OUT/model/
-cp "$EXPORT/chotu_v0_3_int8.ctts" $OUT/model/model.ctts
-python3 - "$EXPORT/voices" $OUT/model <<'PY'
+python3 - $OUT/model "$EXPORT" $SMALL <<'PY'
 import json, shutil, sys
 from pathlib import Path
-src, out = Path(sys.argv[1]), Path(sys.argv[2])
+out, exports = Path(sys.argv[1]), [Path(p) for p in sys.argv[2:]]
 LABELS = {"vn_trucly": "Trúc Ly (nữ, Bắc)", "vn_minhquan": "Minh Quân (nam, Bắc)",
           "vs_thuydung": "Thùy Dung (nữ, Nam)", "vs_adam": "Adam (nam, Nam)", "vn_clone": "Giọng Hà Nội"}
+src = exports[0] / "voices"
 bins = sorted(src.glob("v[ns]_*.bin"))
 if not bins:  # four-voice checkpoints without names: rows are in training order
     bins = [f for f in (src / f"voice_{i}.bin" for i in range(4)) if f.exists()]
 assert bins, f"no Vietnamese voices in {src}"
+models = []
+for folder, label, bits, export in zip(["full", "small"], ["Đầy đủ, 8 bit", "Nhỏ gọn, 4 bit"], [8, 4], exports):
+    (out / folder / "voices").mkdir(parents=True)
+    shutil.copy(export / f"chotu_v0_3_int{bits}.ctts", out / folder / "model.ctts")
+    models.append({"id": folder, "label": label, "bytes": (out / folder / "model.ctts").stat().st_size})
+(out / "models.json").write_text(json.dumps(models, ensure_ascii=False))
 voices = []
 for i, f in enumerate(bins):
     vid = f.stem if f.stem in LABELS else list(LABELS)[i]
-    shutil.copy(f, out / "voices" / f"{vid}.bin")
+    for m, export in zip(models, exports):  # a voice file only fits the model it was exported with
+        shutil.copy(export / "voices" / f.name, out / m["id"] / "voices" / f"{vid}.bin")
     voices.append({"id": vid, "label": LABELS[vid]})
 (out / "voices.json").write_text(json.dumps(voices, ensure_ascii=False))
 PY

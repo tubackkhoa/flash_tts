@@ -20,6 +20,7 @@ def pair(tmp_path_factory):
     from flash_tts.inference.ctts import _load_lib
     from flash_tts.models.v03 import FlashV03Predictor, FlashV03Vocoder
     from training.export_onnx import StreamingFlashV03TTS
+    from training.quant4 import is_large, round4
 
     tmp = tmp_path_factory.mktemp("ctts")
     torch.manual_seed(0)
@@ -32,12 +33,16 @@ def pair(tmp_path_factory):
         pred.out_head.bias[2 + pred.n_mcep : 2 + pred.n_mcep + pred.n_bap] = -8.0
         voc.creak_head.bias.fill_(-20.0)
         voc.head2.bias[2 * voc.n_bins :] = -8.0
+        for m in (pred, voc):  # already at 4 bits, so the fp32 and 4-bit files hold the same weights
+            for n, p in m.named_parameters():
+                if is_large(n, p):
+                    p.copy_(round4(p))
     ck = {"predictor_config": {"num_speakers": 1}, "vocoder_config": {},
           "predictor_state_dict": pred.state_dict(), "vocoder_state_dict": voc.state_dict()}
     torch.save(ck, tmp / "m.pt")
     vec = pred.voice_table[:1].detach().clone()
     subprocess.run([sys.executable, ROOT / "scripts/export_ctts.py", "--ckpt", tmp / "m.pt", "--out-dir", tmp,
-                    "--voices", "v", "--smooth-joins", "--pitch-center", "150", "--vocab", tmp / "none"],
+                    "--voices", "v", "--smooth-joins", "--pitch-center", "150", "--int4", "--vocab", tmp / "none"],
                    check=True, capture_output=True, env={"PYTHONPATH": f"{ROOT}:{ROOT / 'src'}", "PATH": "/usr/bin:/bin"})
     lib = tmp / "engine.so"
     subprocess.run([cxx, "-std=c++20", "-O2", "-ffast-math", "-shared", "-fPIC", "-pthread", f"-I{ROOT / 'native'}",
@@ -47,6 +52,7 @@ def pair(tmp_path_factory):
     model, voice = (tmp / "chotu_v0_3_fp32.ctts").read_bytes(), (tmp / "voices/v.bin").read_bytes()
     assert L.ctts_load_model(model, len(model)) and L.ctts_load_voice(voice, len(voice))
     L.ctts_set_windows(60, 122)
+    L.model_files = {bits: (tmp / f"chotu_v0_3_{bits}.ctts").read_bytes() for bits in ("fp32", "int4")}
     return L, StreamingFlashV03TTS(pred, voc, smooth_joins=True, pitch_center_hz=150.0), vec
 
 
@@ -82,3 +88,23 @@ def test_cutting_the_text_does_not_change_the_sound(pair, style):
     lib = pair[0]
     whole, pieces = speak(lib, style, [len(IDS)]), speak(lib, style, [2] * (len(IDS) // 2))
     assert len(whole) == len(pieces) and np.corrcoef(whole, pieces)[0, 1] > 0.999
+
+
+def test_4_bit_file_is_small_and_sounds_the_same(pair):
+    lib = pair[0]
+    files, sound = lib.model_files, {}
+    try:
+        for bits, data in files.items():
+            assert lib.ctts_load_model(data, len(data))
+            lib.ctts_set_windows(60, 122)
+            sound[bits] = speak(lib, STYLES[0], [len(IDS)])
+        cut = files["int4"][:-4000]
+        assert not lib.ctts_load_model(cut, len(cut))
+    finally:
+        assert lib.ctts_load_model(files["fp32"], len(files["fp32"]))
+        lib.ctts_set_windows(60, 122)
+    assert len(files["int4"]) < len(files["fp32"]) / 6
+    assert len(sound["int4"]) == len(sound["fp32"])
+    # Pitch rounding in the 16-bit layers shifts the phase over time, so compare spectra, not samples.
+    a, b = (np.abs(np.fft.rfft(x.reshape(-1, 600) * np.hanning(600))).ravel() for x in (sound["int4"], sound["fp32"]))
+    assert np.corrcoef(a, b)[0, 1] > 0.98

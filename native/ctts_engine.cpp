@@ -1394,6 +1394,31 @@ bool Engine::load_model_memory(const uint8_t* buf, size_t size, std::string* err
             t.data.resize(numel);
             const uint16_t* raw_f16 = reinterpret_cast<const uint16_t*>(ptr);
             for (size_t i = 0; i < numel; ++i) t.data[i] = fp16_to_fp32(raw_f16[i]);
+        } else if (e.dtype == 3) {
+            // 4 bit: [rows][groups of 32] fp16 scales, then [rows][ceil(cols / 2)] weight pairs.
+            // Unpacked to fp32 on every platform, so it runs on the fp32 kernels.
+            const size_t rows = e.dims.empty() ? 0 : e.dims[0];
+            const size_t cols = rows ? numel / rows : 0;
+            const size_t groups = (cols + 31) / 32, half = (cols + 1) / 2;
+            if (!cols || e.bytes != rows * (2 * groups + half)) {
+                if (err) *err = "Bad 4-bit tensor: " + e.name;
+                return false;
+            }
+            const uint8_t* pairs = ptr + rows * groups * 2;
+            t.dtype = 0;
+            t.data.resize(numel);
+            for (size_t r = 0; r < rows; ++r) {
+                float sc = 0.0f;
+                for (size_t c = 0; c < cols; ++c) {
+                    if (c % 32 == 0) {
+                        uint16_t h;
+                        std::memcpy(&h, ptr + (r * groups + c / 32) * 2, 2);
+                        sc = fp16_to_fp32(h);
+                    }
+                    const int level = (pairs[r * half + c / 2] >> (c % 2 * 4) & 15) - 8;
+                    t.data[r * cols + c] = static_cast<float>(level) * sc;
+                }
+            }
         } else {
             if (err) *err = "Unsupported tensor dtype";
             return false;

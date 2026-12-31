@@ -12,6 +12,9 @@ const status = (t) => ($("status").textContent = t);
 const voices = await (await fetch(new URL("./model/voices.json", import.meta.url))).json();
 $("voice").append(...voices.map((v) => new Option(v.label, v.id)));
 $("voiceRow").hidden = voices.length < 2;
+const models = await (await fetch(new URL("./model/models.json", import.meta.url))).json();
+$("model").append(...models.map((m) => new Option(`${m.label} (${Math.round(m.bytes / 1000)} KB)`, m.id)));
+$("modelRow").hidden = models.length < 2;
 for (const b of document.querySelectorAll("[data-text]"))
   b.onclick = () => { $("text").value = b.dataset.text; speak(); };
 
@@ -35,7 +38,7 @@ function speak() {
   $("download").hidden = $("stats").hidden = true;
   $("stop").disabled = false;
   status("Đang đọc…");
-  worker.postMessage({ type: "speak", job, text, voice: $("voice").value, style: CONTROLS.map((id) => Number($(id).value)) });
+  worker.postMessage({ type: "speak", job, text, model: $("model").value, voice: $("voice").value, style: CONTROLS.map((id) => Number($(id).value)) });
 }
 
 function play(audio) {
@@ -69,6 +72,8 @@ worker.onmessage = ({ data: m }) => {
     $("speak").disabled = false;
     status("Sẵn sàng. Mọi thứ chạy ngay trên máy bạn.");
     document.body.dataset.ready = "1";
+  } else if (m.type === "model") {
+    if (m.model === $("model").value && $("stop").disabled) status("Sẵn sàng. Mọi thứ chạy ngay trên máy bạn.");
   } else if (m.type === "error") {
     status(`Có lỗi: ${m.message}`);
     document.body.dataset.error = m.message;
@@ -97,22 +102,29 @@ for (const id of CONTROLS) {
   $(id).oninput = show;
   show();
 }
+$("model").onchange = () => {
+  stop();
+  if ($("speak").disabled) return; // still starting: the first sentence fetches it
+  status("Đang tải mô hình…");
+  worker.postMessage({ type: "model", model: $("model").value, voice: $("voice").value });
+};
 $("reset").onclick = () => {
   for (const id of CONTROLS) { $(id).value = $(id).defaultValue; $(id).oninput(); }
 };
 
 // Coming back to a tab left open: move to a newer release, unless it is speaking, and keep what was typed.
 const VERSION = new URL(".", import.meta.url).pathname.split("/").at(-2);
-const FIELDS = ["text", ...CONTROLS];
+const FIELDS = ["text", "model", ...CONTROLS];
 document.addEventListener("visibilitychange", async () => {
   if (document.hidden) return;
   const newest = await fetch(`./version.json?t=${Date.now()}`, { cache: "no-store" }).then((r) => r.json()).catch(() => VERSION);
   if (newest === VERSION || (ctx && playAt > ctx.currentTime)) return;
-  const changed = FIELDS.filter((id) => $(id).value !== $(id).defaultValue).map((id) => [id, $(id).value]);
+  const changed = FIELDS.filter((id) => $(id).value !== ($(id).defaultValue ?? $(id).options[0].value)).map((id) => [id, $(id).value]);
   sessionStorage.setItem("kept", JSON.stringify(changed));
   location.replace(`?v=${newest}`);
 });
 for (const [id, value] of JSON.parse(sessionStorage.getItem("kept") ?? "[]")) {
+  if (id === "model" && !models.some((m) => m.id === value)) continue;
   $(id).value = value;
   $(id).oninput?.();
 }
@@ -121,4 +133,4 @@ sessionStorage.removeItem("kept");
 $("speak").onclick = speak;
 $("stop").onclick = () => { stop(); status("Đã dừng."); };
 $("text").onkeydown = (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) speak(); };
-worker.postMessage({ type: "init", voice: $("voice").value });
+worker.postMessage({ type: "init", model: $("model").value, voice: $("voice").value });

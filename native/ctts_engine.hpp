@@ -20,7 +20,7 @@ static constexpr int N_CREAK_FRAMES = 32;
 struct Header {
     char magic[4];
     uint32_t version;
-    uint32_t flags;  // 0=fp32, 1=int8_per_row
+    uint32_t flags;  // 0=fp32, 1=int8_per_row, 2=int4_grouped
     uint32_t num_tensors;
     uint32_t vocab_size;
     uint32_t pad_id;
@@ -54,7 +54,7 @@ struct Header {
 
 struct Tensor {
     std::string name;
-    uint8_t dtype = 0;  // 0=fp32, 1=int8_per_row, 2=fp16
+    uint8_t dtype = 0;  // 0=fp32, 1=int8_per_row, 2=fp16 (3=int4 in files, unpacked to 0)
     std::vector<uint32_t> dims;
     std::vector<float> data;          // FP32 weights (always present for fp32/fp16; optional for int8)
     std::vector<int8_t> qdata;        // Packed INT8 weights [rows * pad_cols] (dtype == 1, 32-byte padded rows)

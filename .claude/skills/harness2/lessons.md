@@ -48,3 +48,8 @@ Measures are on the 30 `dev` lines unless noted. Newest last.
   Pass `--pitch-center 115.7` for this voice, or a changed pitch range also moves the pitch by 1.5 semitones.
 - 2026-12-29, loudspeaker tuning (`inference/speaker.py`) on a simulated small speaker (400 Hz resonance, travel limit) with pink noise at
   0 dB: char_err 0.275 when just louder, 0.130 `small`, 0.085 `noisy`; 0.141 and 0.135 at equal loudness. No change in quiet. Not tried on a real speaker.
+- 2026-12-31, 4-bit weights (`training/quant4.py`, groups of 32), 60 new lines `out/vi/test3` (now used): rounding alone took ripple from 1.63 to 3.44
+  and naturalness from 3.67 to 3.47. After 800 vocoder steps held at 4 bits: naturalness 3.65, ripple 2.20, buzz and char_err as before; in the web
+  engine 3.64 and 2.22. File 476 KB against 891 KB. Kept as `out/keep/vn_clone_B_4bit.pt`; the page offers it as a second model.
+- 2026-12-31, raising the pitch on those lines costs naturalness (+2: -0.10, +3: -0.12 to -0.15) and `buzz` does not drop, though the owner hears less buzz.
+- 2026-12-31, a 4.3M predictor from scratch overfits 9.8 hours of speech: held-out error is lowest near step 7000 and rises after. Use a short schedule.

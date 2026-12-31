@@ -36,7 +36,7 @@ def exclusive_self_attention_proj(y: torch.Tensor, v: torch.Tensor) -> torch.Ten
 
 
 class SwiGLUFFN(nn.Module):
-    def __init__(self, dim: int, ffn_mult: int = 2) -> None:
+    def __init__(self, dim: int, ffn_mult: float = 2) -> None:
         super().__init__()
         self.hidden_dim = int(dim * ffn_mult)
         self.w_gate_up = nn.Linear(dim, 2 * self.hidden_dim, bias=True)
@@ -51,7 +51,7 @@ class SwiGLUFFN(nn.Module):
 class LayerWeights(nn.Module):
     """The weights of one attention + feed-forward pass."""
 
-    def __init__(self, dim: int, ffn_mult: int = 2) -> None:
+    def __init__(self, dim: int, ffn_mult: float = 2) -> None:
         super().__init__()
         self.norm1 = nn.LayerNorm(dim)
         self.qkv = nn.Linear(dim, 3 * dim, bias=True)
@@ -76,7 +76,7 @@ class LoopedXSASWABlock(nn.Module):
         window: int = 60,
         lookahead: int = 2,
         num_sinks: int = 2,
-        ffn_mult: int = 2,
+        ffn_mult: float = 2,
         rope_base: float = 10000.0,
         num_layers: int = 1,
     ) -> None:
@@ -347,6 +347,7 @@ class FlashV03Predictor(nn.Module):
         self.dec_loops = int(c.get("dec_loops", 4))
         self.dec_sinks = int(c.get("dec_sinks", 2))
         self.dec_layers = int(c.get("dec_layers", 1))  # sets of weights the loops are spread over
+        self.dec_ffn_mult = c.get("dec_ffn_mult", 2)  # hidden width of the decoder feed-forward, as a multiple of dec_dim
         self.dec_window = int(c.get("dec_window", 122))
         self.dec_lookahead = int(c.get("dec_lookahead", 4))
         self.film_hidden = int(c.get("film_hidden", 16))
@@ -386,6 +387,7 @@ class FlashV03Predictor(nn.Module):
             window=self.dec_window,
             lookahead=self.dec_lookahead,
             num_sinks=self.dec_sinks,
+            ffn_mult=self.dec_ffn_mult,
             num_layers=self.dec_layers,
         )
         # lf0 + voicing + mcep + bap + latent + energy
@@ -415,6 +417,7 @@ class FlashV03Predictor(nn.Module):
             "dec_loops": self.dec_loops,
             "dec_sinks": self.dec_sinks,
             "dec_layers": self.dec_layers,
+            "dec_ffn_mult": self.dec_ffn_mult,
             "dec_window": self.dec_window,
             "dec_lookahead": self.dec_lookahead,
             "film_hidden": self.film_hidden,
