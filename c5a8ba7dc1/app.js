@@ -13,7 +13,7 @@ const voices = await (await fetch(new URL("./model/voices.json", import.meta.url
 $("voice").append(...voices.map((v) => new Option(v.label, v.id)));
 $("voiceRow").hidden = voices.length < 2;
 const models = await (await fetch(new URL("./model/models.json", import.meta.url))).json();
-$("model").append(...models.map((m) => new Option(`${m.label} (${Math.round(m.bytes / 1000)} KB)`, m.id)));
+$("model").append(...models.map((m) => new Option(`${m.label} (${Math.round(m.download / 1000)} KB)`, m.id)));
 $("modelRow").hidden = models.length < 2;
 for (const b of document.querySelectorAll("[data-text]"))
   b.onclick = () => { $("text").value = b.dataset.text; speak(); };
