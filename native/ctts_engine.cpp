@@ -755,8 +755,9 @@ inline int32_t hsum256_i32(__m256i v) {
 inline void linear_tensor_slice(const float* x, int T, int in_dim,
                                 const Tensor& W, const float* b, int out_dim,
                                 float* y) {
-#if !CTTS_AVX2 && !CTTS_WASM_SIMD
-    if (W.dtype == 1 && !W.data.empty()) {  // dequantized at load; skip dead quantize loop below
+#if !CTTS_AVX2 && !defined(__wasm_relaxed_simd__)
+    // Dequantized at load. The int8 kernel below pays off with AVX2 or relaxed SIMD; plain Wasm SIMD is faster in fp32.
+    if (W.dtype == 1 && !W.data.empty()) {
         linear_f32(x, T, in_dim, W.data.data(), b, out_dim, y);
         return;
     }
@@ -1667,7 +1668,7 @@ void Engine::run_block(const std::string& prefix,
                        std::vector<float>& out) const {
     const int hd = dim / heads;
     const int half = hd / 2;
-    const int ff = dim * 2;
+    const int ff = static_cast<int>(get(prefix + ".ffn.w_down.weight")->cols());
     const float scale = 1.0f / std::sqrt(static_cast<float>(hd));
 
     const float* loop_emb = get(prefix + ".loop_emb")->data.data();
@@ -1807,7 +1808,7 @@ void Engine::run_block_step(const std::string& prefix,
                             std::vector<float>& out) const {
     const int hd = dim / heads;
     const int half = hd / 2;
-    const int ff = dim * 2;
+    const int ff = static_cast<int>(get(prefix + ".ffn.w_down.weight")->cols());
     const float scale = 1.0f / std::sqrt(static_cast<float>(hd));
 
     const float* loop_emb = get(prefix + ".loop_emb")->data.data();

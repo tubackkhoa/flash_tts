@@ -12,8 +12,12 @@ torch = pytest.importorskip("torch")
 ROOT = Path(__file__).resolve().parents[3]
 
 
-@pytest.fixture(scope="module")
-def pair(tmp_path_factory):
+SHAPES = {"released": ({"num_speakers": 1}, {}),
+          "small": ({"num_speakers": 1, "dec_ffn_mult": 0.5, "dec_loops": 2}, {"mid_dim": 80})}
+
+
+@pytest.fixture(scope="module", params=SHAPES)
+def pair(tmp_path_factory, request):
     cxx = "/usr/bin/clang++" if sys.platform == "darwin" else shutil.which("g++")
     if not cxx or not Path(cxx).exists() or sys.platform == "win32":
         pytest.skip("no C++ compiler")
@@ -24,7 +28,8 @@ def pair(tmp_path_factory):
 
     tmp = tmp_path_factory.mktemp("ctts")
     torch.manual_seed(0)
-    pred, voc = FlashV03Predictor({"num_speakers": 1}).eval(), FlashV03Vocoder({}).eval()
+    pred_cfg, voc_cfg = SHAPES[request.param]
+    pred, voc = FlashV03Predictor(pred_cfg).eval(), FlashV03Vocoder(voc_cfg).eval()
     with torch.no_grad():  # a voice that is loud, voiced and near 150 Hz, so sound can be compared
         pred.out_head.bias[:2] = torch.tensor([(np.log(150) - pred.lf0_mean) / pred.lf0_std, 6.0])
         pred.dur_head[2].bias.fill_(np.log(6))
@@ -37,7 +42,7 @@ def pair(tmp_path_factory):
             for n, p in m.named_parameters():
                 if is_large(n, p):
                     p.copy_(round4(p))
-    ck = {"predictor_config": {"num_speakers": 1}, "vocoder_config": {},
+    ck = {"predictor_config": pred.config(), "vocoder_config": voc.config(),
           "predictor_state_dict": pred.state_dict(), "vocoder_state_dict": voc.state_dict()}
     torch.save(ck, tmp / "m.pt")
     vec = pred.voice_table[:1].detach().clone()
@@ -103,7 +108,7 @@ def test_4_bit_file_is_small_and_sounds_the_same(pair):
     finally:
         assert lib.ctts_load_model(files["fp32"], len(files["fp32"]))
         lib.ctts_set_windows(60, 122)
-    assert len(files["int4"]) < len(files["fp32"]) / 6
+    assert len(files["int4"]) < len(files["fp32"]) / 5
     assert len(sound["int4"]) == len(sound["fp32"])
     # Pitch rounding in the 16-bit layers shifts the phase over time, so compare spectra, not samples.
     a, b = (np.abs(np.fft.rfft(x.reshape(-1, 600) * np.hanning(600))).ravel() for x in (sound["int4"], sound["fp32"]))

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Assemble the static web tester into out/web from a scripts/export_ctts.py directory.
-# Usage: scripts/build_web.sh runs/flash/ctts [4-bit export directory]
+# Usage: scripts/build_web.sh DIR8 [DIR4 [DIR4_FAST]]   (one 8-bit export, then up to two 4-bit ones)
 # Run scripts/build_engine_web.sh first.
 # Uses the Vietnamese + English phonemizer from scripts/build_uccharan_web.sh when out/uccharan_web exists.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-EXPORT="${1:?export directory}"; SMALL="${2:-}"; SITE=out/web; OUT=$SITE/new; NPM=out/web_npm; UCC=1.2.2
+EXPORT="${1:?export directory}"; SITE=out/web; OUT=$SITE/new; NPM=out/web_npm; UCC=1.2.2
 [ -f out/engine_web/flash_engine.wasm ] || { echo "run scripts/build_engine_web.sh first" >&2; exit 1; }
 if [ ! -d $NPM/node_modules/uccharan ]; then
   mkdir -p $NPM && (cd $NPM && npm init -y >/dev/null && npm install --silent --ignore-scripts uccharan@$UCC)
@@ -19,7 +19,7 @@ cp $U/dist/uccharan_wasm.js $U/dist/uccharan_wasm_bg.wasm $OUT/vendor/uccharan/d
 if [ -d out/uccharan_web ]; then cp out/uccharan_web/uccharan_wasm{.js,_bg.wasm} $OUT/vendor/uccharan/dist/; fi
 cp $U/data/{en-us,en-gb,kokoro-en-us}.ucd $OUT/vendor/uccharan/data/
 cp "$EXPORT/vocab.json" $OUT/model/
-python3 - $OUT/model "$EXPORT" $SMALL <<'PY'
+python3 - $OUT/model "$@" <<'PY'
 import json, shutil, sys
 from pathlib import Path
 out, exports = Path(sys.argv[1]), [Path(p) for p in sys.argv[2:]]
@@ -31,7 +31,8 @@ if not bins:  # four-voice checkpoints without names: rows are in training order
     bins = [f for f in (src / f"voice_{i}.bin" for i in range(4)) if f.exists()]
 assert bins, f"no Vietnamese voices in {src}"
 models = []
-for folder, label, bits, export in zip(["full", "small"], ["Đầy đủ, 8 bit", "Nhỏ gọn, 4 bit"], [8, 4], exports):
+for folder, label, bits, export in zip(
+        ["full", "small", "fast"], ["Hay nhất, 8 bit", "Nhỏ gọn, 4 bit", "Siêu nhanh, 4 bit"], [8, 4, 4], exports):
     (out / folder / "voices").mkdir(parents=True)
     shutil.copy(export / f"chotu_v0_3_int{bits}.ctts", out / folder / "model.ctts")
     models.append({"id": folder, "label": label, "bytes": (out / folder / "model.ctts").stat().st_size})

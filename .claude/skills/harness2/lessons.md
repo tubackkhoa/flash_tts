@@ -53,3 +53,14 @@ Measures are on the 30 `dev` lines unless noted. Newest last.
   engine 3.64 and 2.22. File 476 KB against 891 KB. Kept as `out/keep/vn_clone_B_4bit.pt`; the page offers it as a second model.
 - 2026-12-31, raising the pitch on those lines costs naturalness (+2: -0.10, +3: -0.12 to -0.15) and `buzz` does not drop, though the owner hears less buzz.
 - 2026-12-31, a 4.3M predictor from scratch overfits 9.8 hours of speech: held-out error is lowest near step 7000 and rises after. Use a short schedule.
+- 2026-12-31, 5M model (4.3M predictor from scratch, best short schedule, B's vocoder widened to 0.74M and trained 3000 steps) against B on `test3`:
+  naturalness +0.064 +-0.020, ripple +0.23 +-0.09 (worse), rest within noise, for about 6 times the size and 2/3 of the speed. The gain may come from
+  the extra vocoder steps, not the size. The owner dropped it. Do not enlarge the model on this data.
+- 2026-12-31, half the decoder's feed-forward width (`dec_ffn_mult: 1`), taught to copy B's outputs for 5000 steps with the encoder kept: level with B on all six
+  measures, 812 KB against 891 KB at 8 bits, about 16% faster in the web engine.
+- 2026-12-31, smaller 4-bit models on `test3`, against B: predictor from `training/shrink.py --int4`, then 1500-2000 steps of `quant4.py train_vocoder.py` with that predictor in front.
+  Half feed-forward (432 KB): naturalness +0.004, ripple +0.02, char_err +0.004 (slightly worse), rest level. 2 decoder passes, quarter feed-forward, vocoder hidden 80
+  (319 KB, twice as fast in the web engine): naturalness -0.065 +-0.017, rest within noise. 3 passes (321 KB): naturalness level, char_err +0.006 worse.
+  Parts trained apart and then joined lose 0.12 naturalness: always finish with the joint vocoder run. Cutting the vocoder blocks from 240 to 80 without any training costs only 0.05.
+  Kept as `out/keep/vn_clone_C_{8bit,4bit,4bit_fast}.pt`; the page offers all three.
+- 2026-12-31, the engine's int8 kernel is slower than its fp32 one in plain Wasm SIMD (82 against 95 times real time); 8-bit files now run in fp32 there.
