@@ -62,5 +62,5 @@ Measures are on the 30 `dev` lines unless noted. Newest last.
   Half feed-forward (432 KB): naturalness +0.004, ripple +0.02, char_err +0.004 (slightly worse), rest level. 2 decoder passes, quarter feed-forward, vocoder hidden 80
   (319 KB, twice as fast in the web engine): naturalness -0.065 +-0.017, rest within noise. 3 passes (321 KB): naturalness level, char_err +0.006 worse.
   Parts trained apart and then joined lose 0.12 naturalness: always finish with the joint vocoder run. Cutting the vocoder blocks from 240 to 80 without any training costs only 0.05.
-  Kept as `out/keep/vn_clone_C_{8bit,4bit,4bit_fast}.pt`; the page offers all three.
+  Kept as `out/keep/vn_clone_C_{8bit,4bit,4bit_fast}.pt`; the page offers the 8-bit and the fast one (the user preferred the fast one to the 432 KB one by ear).
 - 2026-12-31, the engine's int8 kernel is slower than its fp32 one in plain Wasm SIMD (82 against 95 times real time); 8-bit files now run in fp32 there.

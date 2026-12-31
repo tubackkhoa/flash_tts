@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Assemble the static web tester into out/web from a scripts/export_ctts.py directory.
-# Usage: scripts/build_web.sh DIR8 [DIR4 [DIR4_FAST]]   (one 8-bit export, then up to two 4-bit ones)
+# Usage: scripts/build_web.sh DIR8 [DIR4]   (an 8-bit export, then optionally a 4-bit one)
 # Run scripts/build_engine_web.sh first.
 # Uses the Vietnamese + English phonemizer from scripts/build_uccharan_web.sh when out/uccharan_web exists.
 set -euo pipefail
@@ -32,7 +32,7 @@ if not bins:  # four-voice checkpoints without names: rows are in training order
 assert bins, f"no Vietnamese voices in {src}"
 models = []
 for folder, label, bits, export in zip(
-        ["full", "small", "fast"], ["Hay nhất, 8 bit", "Nhỏ gọn, 4 bit", "Siêu nhanh, 4 bit"], [8, 4, 4], exports):
+        ["full", "fast"], ["Hay nhất, 8 bit", "Siêu nhanh, 4 bit"], [8, 4], exports):
     (out / folder / "voices").mkdir(parents=True)
     shutil.copy(export / f"chotu_v0_3_int{bits}.ctts", out / folder / "model.ctts")
     models.append({"id": folder, "label": label, "bytes": (out / folder / "model.ctts").stat().st_size})
