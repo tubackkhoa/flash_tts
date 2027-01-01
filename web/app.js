@@ -13,8 +13,17 @@ const voices = await (await fetch(new URL("./model/voices.json", import.meta.url
 $("voice").append(...voices.map((v) => new Option(v.label, v.id)));
 $("voiceRow").hidden = voices.length < 2;
 const models = await (await fetch(new URL("./model/models.json", import.meta.url))).json();
-$("model").append(...models.map((m) => new Option(`${m.label} (${Math.round(m.download / 1000)} KB)`, m.id)));
-$("modelRow").hidden = models.length < 2;
+// Each language has its own models; the first one is its default.
+const langOf = (m) => m.lang ?? "vi";
+const LANGS = { vi: "Tiếng Việt", en: "Tiếng Anh" };
+$("lang").append(...Object.keys(LANGS).filter((l) => models.some((m) => langOf(m) === l)).map((l) => new Option(LANGS[l], l)));
+$("langRow").hidden = $("lang").options.length < 2;
+function listModels() {
+  const own = models.filter((m) => langOf(m) === $("lang").value);
+  $("model").replaceChildren(...own.map((m) => new Option(`${m.label} (${Math.round(m.download / 1000)} KB)`, m.id)));
+  $("modelRow").hidden = own.length < 2;
+}
+listModels();
 const chosen = () => models.find((m) => m.id === $("model").value);
 const voice = () => chosen().voice ?? $("voice").value; // a model for another language has its own voice
 for (const b of document.querySelectorAll("[data-text]"))
@@ -109,13 +118,17 @@ for (const id of CONTROLS) {
 // Sample text and examples follow the language, unless something else was typed.
 const samples = [...document.querySelectorAll("[data-sample]")].map((e) => e.dataset.sample);
 function showLanguage() {
-  const lang = chosen().lang ?? "vi";
+  const lang = $("lang").value;
   for (const e of document.querySelectorAll(".examples[lang]")) e.hidden = e.lang !== lang;
   if (samples.includes($("text").value)) $("text").value = document.querySelector(`.examples[lang=${lang}]`).dataset.sample;
   $("voiceRow").hidden = lang !== "vi" || voices.length < 2;
 }
-$("model").onchange = () => {
+$("lang").onchange = () => {
+  listModels();
   showLanguage();
+  $("model").onchange();
+};
+$("model").onchange = () => {
   stop();
   if ($("speak").disabled) return; // still starting: the first sentence fetches it
   status("Đang tải mô hình…");
@@ -127,7 +140,7 @@ $("reset").onclick = () => {
 
 // Coming back to a tab left open: move to a newer release, unless it is speaking, and keep what was typed.
 const VERSION = new URL(".", import.meta.url).pathname.split("/").at(-2);
-const FIELDS = ["text", "model", ...CONTROLS];
+const FIELDS = ["text", "lang", "model", ...CONTROLS];
 document.addEventListener("visibilitychange", async () => {
   if (document.hidden) return;
   const newest = await fetch(`./version.json?t=${Date.now()}`, { cache: "no-store" }).then((r) => r.json()).catch(() => VERSION);
@@ -137,8 +150,11 @@ document.addEventListener("visibilitychange", async () => {
   location.replace(`?v=${newest}`);
 });
 for (const [id, value] of JSON.parse(sessionStorage.getItem("kept") ?? "[]")) {
-  if (id === "model" && !models.some((m) => m.id === value)) continue;
+  const model = models.find((m) => m.id === value);
+  if (id === "model" && !model) continue;
+  if (id === "model") { $("lang").value = langOf(model); listModels(); }
   $(id).value = value;
+  if (id === "lang") listModels();
   $(id).oninput?.();
 }
 sessionStorage.removeItem("kept");

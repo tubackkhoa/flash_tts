@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Assemble the static web tester into out/web from a scripts/export_ctts.py directory.
-# Usage: scripts/build_web.sh DIR8 [DIR4 [DIR4_EN]]   (an 8-bit export, then optionally a 4-bit one and an English 4-bit one)
+# Usage: scripts/build_web.sh DIR8 [DIR4 [EN8 EN4]]   (an 8-bit export, then optionally a fast 4-bit one, and the same two in English)
 # Run scripts/build_engine_web.sh first.
 # Uses the Vietnamese + English phonemizer from scripts/build_uccharan_web.sh when out/uccharan_web exists,
 # and the short English word lists from scripts/build_en_lexicon.py when out/uccharan_en exists.
@@ -31,7 +31,7 @@ python3 - $OUT/model "$@" <<'PY'
 import json, shutil, sys, zlib
 from pathlib import Path
 out, exports = Path(sys.argv[1]), [Path(p) for p in sys.argv[2:4]]
-english = Path(sys.argv[4]) if len(sys.argv) > 4 else None
+english = [Path(p) for p in sys.argv[4:6]]
 LABELS = {"vn_trucly": "Trúc Ly (nữ, Bắc)", "vn_minhquan": "Minh Quân (nam, Bắc)",
           "vs_thuydung": "Thùy Dung (nữ, Nam)", "vs_adam": "Adam (nam, Nam)", "vn_clone": "Giọng Hà Nội"}
 src = exports[0] / "voices"
@@ -50,14 +50,14 @@ def add(folder, label, bits, export, **more):
     models.append({"id": folder, "label": label, "download": size, **more})
 
 
-for row in zip(["full", "fast"], ["Tiếng Việt hay nhất, 8 bit", "Tiếng Việt siêu nhanh, 4 bit"], [8, 4], exports):
+for row in zip(["full", "fast"], ["Hay nhất, 8 bit", "Siêu nhanh, 4 bit"], [8, 4], exports):
     add(*row)
 models.reverse()
-if english:  # one English voice, which only fits this model
-    voice = next((english / "voices").glob("en_*.bin"))
-    add("en", "Tiếng Anh siêu nhanh, 4 bit", 4, english, lang="en", voice=voice.stem)
-    shutil.copy(voice, out / "en/voices" / voice.name)
-# The page starts with the first one: the fast 4-bit model when there is one.
+for folder, label, bits, export in zip(["en", "en_full"], ["Siêu nhanh, 4 bit", "Hay nhất, 8 bit"], [4, 8], english[::-1]):
+    voice = next((export / "voices").glob("en_*.bin"))  # the one English voice, which only fits this model
+    add(folder, label, bits, export, lang="en", voice=voice.stem)
+    shutil.copy(voice, out / folder / "voices" / voice.name)
+# The first model of a language is its default: the fast 4-bit one when there is one.
 (out / "models.json").write_text(json.dumps(models, ensure_ascii=False))
 voices = []
 for i, f in enumerate(bins):
