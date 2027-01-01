@@ -36,7 +36,7 @@ footer { margin-top:40px; font-size:15px; color:var(--dim); } a { color:inherit;
 </head>
 <body>
 <main>
-  <h1>Flash TTS tiếng Việt</h1>
+  <h1>Flash TTS tiếng Việt và tiếng Anh</h1>
   <p>Gõ một câu rồi nghe thử. Văn bản không rời khỏi máy bạn. Giọng đọc do máy tạo ra.</p>
   <label for="text">Câu cần đọc</label>
   <textarea id="text" maxlength="1000">bạn ngồi xuống đây nghỉ một chút rồi kể mình nghe những chuyện vui ở Hà Nội nhé.</textarea>
@@ -60,12 +60,17 @@ footer { margin-top:40px; font-size:15px; color:var(--dim); } a { color:inherit;
     <div><dt>Độ dài</dt><dd id="length"></dd></div>
     <details style="grid-column:1/-1;margin:0"><summary>Phiên âm</summary><code id="phones"></code></details>
   </dl>
-  <div class="row examples" aria-label="Câu mẫu">
+  <div class="row examples" aria-label="Câu mẫu" lang="vi" data-sample="bạn ngồi xuống đây nghỉ một chút rồi kể mình nghe những chuyện vui ở Hà Nội nhé.">
     <button data-text="Dạ, em cảm ơn anh nhiều ạ!">Dạ, em cảm ơn anh nhiều ạ!</button>
     <button data-text="Trời ơi, sao giờ này cậu mới tới?">Trời ơi, sao giờ này cậu mới tới?</button>
     <button data-text="Bạn check email giúp mình với, deadline là thứ sáu đó.">Bạn check email giúp mình với…</button>
   </div>
-  <footer>Dữ liệu huấn luyện là giọng tổng hợp từ <a href="https://github.com/pnnbao97/VieNeu-TTS">VieNeu-TTS</a>. Dựa trên <a href="https://github.com/KingNish24/chotu-tts">Chotu-TTS</a>. Giấy phép Apache-2.0.</footer>
+  <div class="row examples" aria-label="Câu mẫu" lang="en" data-sample="Hey, come sit down for a minute and tell me how your day went." hidden>
+    <button data-text="Sure, I can help you with that!">Sure, I can help you with that!</button>
+    <button data-text="Wait, what time are we meeting tomorrow?">Wait, what time are we meeting tomorrow?</button>
+    <button data-text="Dinner is at 7:30, and it costs about $25 each.">Dinner is at 7:30, and it costs about $25 each.</button>
+  </div>
+  <footer>Dữ liệu huấn luyện là giọng tổng hợp từ <a href="https://github.com/pnnbao97/VieNeu-TTS">VieNeu-TTS</a> (tiếng Việt), <a href="https://huggingface.co/hexgrad/Kokoro-82M">Kokoro-82M</a> và <a href="https://github.com/resemble-ai/chatterbox">Chatterbox</a> (tiếng Anh). Dựa trên <a href="https://github.com/KingNish24/chotu-tts">Chotu-TTS</a>. Giấy phép Apache-2.0.</footer>
 </main>
 <script type="module">
 // Each release sits in its own folder, so a cached file of an old one is never mixed in. Browsers may

@@ -261,6 +261,25 @@ index 2496c76..a679130 100644
 -            .map_err(|e| JsError::new(&e))
 -    }
 -}
+diff --git a/crates/uccharan/src/african.rs b/crates/uccharan/src/african.rs
+index bb0a70f..2452fdb 100644
+--- a/crates/uccharan/src/african.rs
++++ b/crates/uccharan/src/african.rs
+@@ -284,12 +284,12 @@ pub fn looks_african(word: &str) -> bool {
+ /// Arabic given names in English transliteration (Wikidata, CC0; see
+ /// `data/sources/names/README.md`), lower case, sorted. Names English already
+ /// has its own reading for are left out.
+-const ARABIC_NAMES: &str = include_str!("en/arabic_names.txt");
++const ARABIC_NAMES: &str = ""; // rare names left out of this build
+ 
+ /// Words of the names of Eritrean and Ethiopian people on Wikidata (CC0;
+ /// see `tools/arabic_names.py`), lower case, sorted; words CMUdict has, the
+ /// Arabic list's names and common English words are left out.
+-const HORN_NAMES: &str = include_str!("en/horn_names.txt");
++const HORN_NAMES: &str = ""; // rare names left out of this build
+ 
+ /// True when the word (any case) is a listed Arabic given name.
+ pub fn arabic_name(word: &str) -> bool {
 diff --git a/crates/uccharan/src/bho.rs b/crates/uccharan/src/bho.rs
 index 5a82894..82d6ba9 100644
 --- a/crates/uccharan/src/bho.rs

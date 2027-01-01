@@ -1,6 +1,6 @@
 // Browser port of src/flash_tts/cli/vi_g2p.py. Keep the two in step:
 // scripts/check_web_g2p.mjs compares them on real text.
-import { init, loadLanguage, normalize, phonemize } from "./vendor/uccharan/index.js";
+import { init, loadLanguage, normalizeSync, phonemize } from "./vendor/uccharan/index.js";
 
 const CONTOURS = {
   north: { "˧": "1", "˨˩": "2", "˧˩˨": "3", "˧ˀ˥": "4", "˨˦": "5", "˨˩ʔ": "6" },
@@ -22,7 +22,8 @@ export async function loadG2p() {
 }
 
 export async function normalizeVi(text) {
-  return (await normalize(words(text).join(" ").normalize("NFC"), { lang: "vi" })).text;
+  // The async version would also fetch British English (0.6 MB), which changes nothing here.
+  return normalizeSync(words(text).join(" ").normalize("NFC"), { lang: "vi" }).text;
 }
 
 function keepSouthernV(text, ipa) {
@@ -60,6 +61,11 @@ export async function phonemizeVi(text, region = "north") {
   }
   return out.map((p) => p.trim()).filter(Boolean).join(" ").replace(/\s+([,.!?;:…])/gu, "$1");
 }
+
+/** Phonemes in the language of the voice: en_* voices read American English, the others Vietnamese. */
+export const isEnglishVoice = (voice) => voice.startsWith("en_");
+export const phonesOf = (text, voice) =>
+  isEnglishVoice(voice) ? phonemize(text, { lang: "en-us", profile: "kokoro" }) : phonemizeVi(text, regionOf(voice));
 
 export function toIds(phones, vocab) {
   return [0, ...[...phones].filter((c) => c in vocab).map((c) => vocab[c]), 0];

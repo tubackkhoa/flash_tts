@@ -1,0 +1,34 @@
+diff --git a/tools/lexgen/src/main.rs b/tools/lexgen/src/main.rs
+index af1f119..7b3c0b4 100644
+--- a/tools/lexgen/src/main.rs
++++ b/tools/lexgen/src/main.rs
+@@ -244,6 +244,12 @@ fn build_english(
+             map.remove(possessive.as_str());
+         }
+     }
++    // LEXGEN_KEEP=<file>: only these words (a small pack for the web); the letter-to-sound model still learns from all.
++    if let Ok(keep) = std::env::var("LEXGEN_KEEP") {
++        let text = std::fs::read_to_string(keep).expect("LEXGEN_KEEP");
++        let set: std::collections::HashSet<&str> = text.lines().collect();
++        map.retain(|w, _| set.contains(w));
++    }
+     let min_count: u32 = std::env::var("LEXGEN_MIN_COUNT")
+         .ok()
+         .and_then(|v| v.parse().ok())
+@@ -404,6 +410,16 @@ fn main() {
+         if built_in { &built_in_dir } else { &tables_dir }.join(name)
+     };
+     match cmd {
++        // web-en ROOT OUT: both en-us packs, misaki's dictionaries read from ROOT/data/sources/misaki
++        "web-en" => {
++            let out = Path::new(&args[3]);
++            std::fs::write(out.join("kokoro-en-us.ucd"), build_kokoro(Path::new(&args[2]), false)).unwrap();
++            if std::env::var("LEXGEN_KEEP").is_ok() {
++                let src = |n: &str| std::fs::read_to_string(root.join("data/sources/en").join(n)).unwrap_or_default();
++                let (o, n) = (src("overrides.tsv"), src("names.tsv"));
++                std::fs::write(out.join("en-us.ucd"), build_english(&entries, en::Accent::Us, "en-us", &o, &n)).unwrap();
++            }
++        }
+         "dump" => {
+             let out = std::io::stdout();
+             let mut out = std::io::BufWriter::new(out.lock());

@@ -12,7 +12,7 @@ mkdir -p "$B" out/uccharan_web
 git -C "$SRC" checkout -q -- . && git -C "$SRC" apply "$ROOT/web/uccharan_vi_en.patch"
 [ -x "$B/tools/bin/wasm-bindgen" ] || cargo install -q wasm-bindgen-cli --version $BINDGEN --locked --root "$B/tools"
 (cd "$SRC" && RUSTFLAGS=-Awarnings cargo build -q --profile wasm-release --target wasm32-unknown-unknown -p uccharan-wasm \
-  --config profile.wasm-release.strip=false) # wasm-bindgen reads the feature section that strip removes
+  --config profile.wasm-release.strip=false --config 'profile.wasm-release.opt-level="z"') # wasm-bindgen reads the feature section that strip removes
 "$B/tools/bin/wasm-bindgen" --target web --out-dir "$B/pkg" --out-name uccharan_wasm --omit-default-module-path \
   "$CARGO_TARGET_DIR/wasm32-unknown-unknown/wasm-release/uccharan_wasm.wasm"
 wasm-opt -Oz --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals \

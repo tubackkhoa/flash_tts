@@ -64,3 +64,10 @@ Measures are on the 30 `dev` lines unless noted. Newest last.
   Parts trained apart and then joined lose 0.12 naturalness: always finish with the joint vocoder run. Cutting the vocoder blocks from 240 to 80 without any training costs only 0.05.
   Kept as `out/keep/vn_clone_C_{8bit,4bit,4bit_fast}.pt`; the page offers the 8-bit and the fast one (the user preferred the fast one to the 432 KB one by ear).
 - 2026-12-31, the engine's int8 kernel is slower than its fp32 one in plain Wasm SIMD (82 against 95 times real time); 8-bit files now run in fp32 there.
+- 2027-01-01, English model in the owner's voice (5.8 h: Kokoro `am_michael` converted by Chatterbox-nano's S3Gen, 70% conversation). Conversion keeps the timing, so use Kokoro's own
+  phoneme durations; `align_phonemes.py` collapses on English. Batched conversion left a loud burst at the end of clips until the padding was left alone and the end trimmed.
+  60 unseen lines: large model naturalness 4.430, 0.1% errors; `shrink.py --ffn-mult 0.5 --loops 2 --int4` + vocoder 80 + 2000 joint 4-bit steps (296 KB gzipped): 4.392, 0.1%, ripple 1.99 against 2.27.
+  Kept as `out/keep/en_clone_4bit_fast.pt`. Check `latent` in the log: the hidden channel to the vocoder had shrunk to zero in stage 3 and had to be refitted.
+- 2027-01-01, page downloads, gzipped: phonemizer 347 to 264 KB (`opt-level = "z"`, two rare name lists out; same phonemes on all compared lines), English word lists 2.2 to 0.5 MB,
+  and British English (0.6 MB) no longer fetched: the package asked for it because Vietnamese uses Latin letters.
+- 2027-01-01, iPhone: Web Audio is silent when the ring switch is off. Set `navigator.audioSession.type = "playback"` before playing ("play-and-record" when the page also listens).
