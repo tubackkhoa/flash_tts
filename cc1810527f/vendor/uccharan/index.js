@@ -17,7 +17,7 @@ let wasmReady = false;
 let dataBase = new URL("./data/", import.meta.url);
 const loading = new Map();
 // Latin-script languages read Latin text themselves.
-const LATIN = new Set(["es", "de", "nl", "fr", "it", "pt-br", "pt", "pl", "tr", "cs", "sv", "ca", "ro", "hu", "fi", "nb", "da", "fr-be", "fr-ch", "id", "ms", "sw", "lv", "sr", "hr", "bs", "lt", "sk", "sl", "et", "cy", "is", "lb"]);
+const LATIN = new Set(["vi", "vi-vn-x-south", "es", "de", "nl", "fr", "it", "pt-br", "pt", "pl", "tr", "cs", "sv", "ca", "ro", "hu", "fi", "nb", "da", "fr-be", "fr-ch", "id", "ms", "sw", "lv", "sr", "hr", "bs", "lt", "sk", "sl", "et", "cy", "is", "lb"]);
 // Languages read with another language's data (as the core does): Bhojpuri, Maithili and Magahi
 // with the Hindi data, Belgian and Swiss French with the French word table.
 const TABLE_OF = { bho: "hi", mai: "hi", mag: "hi", "fr-be": "fr", "fr-ch": "fr" };

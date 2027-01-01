@@ -45,17 +45,22 @@ async function boot(dir) {
 
 const loadVoice = (dir, id) => (voices[`${dir}/${id}`] ??= bytes(`./model/${dir}/voices/${id}.bin`));
 
-const splitSentences = (t) =>
-  (t.match(/[^.!?…\n]+[.!?…]*/gu) ?? []).map((s) => s.trim()).filter((s) => /[\p{L}\p{N}]/u.test(s));
+const spoken = (s) => /[\p{L}\p{N}]/u.test(s);
+const splitVi = (t) => // 1.000 is one number
+  (t.replace(/(\d)\.(?=\d)/g, "$1").match(/[^.!?…\n]+[.!?…]*/gu) ?? []).map((s) => s.trim()).filter(spoken);
+// 3.14 and Dr. Smith stay in one piece.
+const splitEn = (t) =>
+  t.replace(/\b(Mr|Mrs|Ms|Dr|St|Jr|Sr|vs|No|Prof)\.\s+/g, "$1.\u0000").split(/(?<=[.!?…]["')”’]*)\s+|\n+/u)
+    .map((s) => s.replace(/\u0000/g, " ").trim()).filter(spoken);
 
 async function speak({ job, text, model, voice, style }) {
-  const { phonemizeVi, regionOf, toIds } = await g2p;
+  const { phonesOf, isEnglishVoice, toIds } = await g2p;
   const t0 = performance.now();
   const [switchModel, vec] = await Promise.all([useModel(model), loadVoice(model, voice)]);
   let first = null, samples = 0, compute = 0;
   const phonesOut = [];
-  for (const sentence of splitSentences(text.replace(/(\d)\.(?=\d)/g, "$1"))) {
-    const phones = await phonemizeVi(sentence, regionOf(voice));
+  for (const sentence of (isEnglishVoice(voice) ? splitEn : splitVi)(text)) {
+    const phones = await phonesOf(sentence, voice);
     phonesOut.push(phones);
     const ids = toIds(phones, vocab);
     if (job !== current) return;
@@ -82,16 +87,18 @@ async function speak({ job, text, model, voice, style }) {
   postMessage({ type: "done", job, first, compute, seconds: samples / 24000, phones: phonesOut.join(" ") });
 }
 
+// Fetch what the first sentence would otherwise wait for. A Vietnamese voice gets its English word lists on demand.
+const prepare = async (model, voice) =>
+  Promise.all([loadModel(model), loadVoice(model, voice), (await g2p).phonesOf(voice.startsWith("en_") ? "hello" : "xin chào", voice)]);
+
 onmessage = async ({ data }) => {
   try {
     if (data.type === "init") {
       await boot(data.model);
       postMessage({ type: "ready" });
-      // Fetch what the first sentence would otherwise wait for; English data stays on demand.
-      const { phonemizeVi, regionOf } = await g2p;
-      if (data.voice) await Promise.all([loadVoice(data.model, data.voice), phonemizeVi("xin chào", regionOf(data.voice))]).catch(() => {});
+      if (data.voice) await prepare(data.model, data.voice).catch(() => {});
     } else if (data.type === "model") {
-      await Promise.all([loadModel(data.model), loadVoice(data.model, data.voice)]);
+      await prepare(data.model, data.voice);
       postMessage({ type: "model", model: data.model });
     } else if (data.type === "stop") {
       current = data.job;

@@ -15,6 +15,8 @@ $("voiceRow").hidden = voices.length < 2;
 const models = await (await fetch(new URL("./model/models.json", import.meta.url))).json();
 $("model").append(...models.map((m) => new Option(`${m.label} (${Math.round(m.download / 1000)} KB)`, m.id)));
 $("modelRow").hidden = models.length < 2;
+const chosen = () => models.find((m) => m.id === $("model").value);
+const voice = () => chosen().voice ?? $("voice").value; // a model for another language has its own voice
 for (const b of document.querySelectorAll("[data-text]"))
   b.onclick = () => { $("text").value = b.dataset.text; speak(); };
 
@@ -30,6 +32,8 @@ function speak() {
   const text = $("text").value.trim();
   if (!text || $("speak").disabled) return;
   stop();
+  // iPhones treat Web Audio like a ringtone, silent when the ring switch is off, unless the page says it plays media.
+  if (navigator.audioSession) navigator.audioSession.type = "playback";
   // At the model's own rate the browser does not resample each chunk, so joins are exact.
   ctx ??= new AudioContext({ sampleRate: RATE });
   ctx.resume();
@@ -38,7 +42,7 @@ function speak() {
   $("download").hidden = $("stats").hidden = true;
   $("stop").disabled = false;
   status("Đang đọc…");
-  worker.postMessage({ type: "speak", job, text, model: $("model").value, voice: $("voice").value, style: CONTROLS.map((id) => Number($(id).value)) });
+  worker.postMessage({ type: "speak", job, text, model: $("model").value, voice: voice(), style: CONTROLS.map((id) => Number($(id).value)) });
 }
 
 function play(audio) {
@@ -102,11 +106,20 @@ for (const id of CONTROLS) {
   $(id).oninput = show;
   show();
 }
+// Sample text and examples follow the language, unless something else was typed.
+const samples = [...document.querySelectorAll("[data-sample]")].map((e) => e.dataset.sample);
+function showLanguage() {
+  const lang = chosen().lang ?? "vi";
+  for (const e of document.querySelectorAll(".examples[lang]")) e.hidden = e.lang !== lang;
+  if (samples.includes($("text").value)) $("text").value = document.querySelector(`.examples[lang=${lang}]`).dataset.sample;
+  $("voiceRow").hidden = lang !== "vi" || voices.length < 2;
+}
 $("model").onchange = () => {
+  showLanguage();
   stop();
   if ($("speak").disabled) return; // still starting: the first sentence fetches it
   status("Đang tải mô hình…");
-  worker.postMessage({ type: "model", model: $("model").value, voice: $("voice").value });
+  worker.postMessage({ type: "model", model: $("model").value, voice: voice() });
 };
 $("reset").onclick = () => {
   for (const id of CONTROLS) { $(id).value = $(id).defaultValue; $(id).oninput(); }
@@ -129,8 +142,9 @@ for (const [id, value] of JSON.parse(sessionStorage.getItem("kept") ?? "[]")) {
   $(id).oninput?.();
 }
 sessionStorage.removeItem("kept");
+showLanguage();
 
 $("speak").onclick = speak;
 $("stop").onclick = () => { stop(); status("Đã dừng."); };
 $("text").onkeydown = (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) speak(); };
-worker.postMessage({ type: "init", model: $("model").value, voice: $("voice").value });
+worker.postMessage({ type: "init", model: $("model").value, voice: voice() });

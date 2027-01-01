@@ -25,8 +25,8 @@ export const PACKS = Object.freeze({
   "size": 707290
  },
  "en-us": {
-  "sha256": "337e2c2c25c3d1a376f857634c20e2a220bcc91e65876ec58623f2feaf997aac",
-  "size": 727189
+  "sha256": "f25c017883b41d52d213946e49e3c1730a60898c22c35a057fa1cad32b2db1bc",
+  "size": 283912
  },
  "fa": {
   "sha256": "fb9ec449eb8d5106aad8e1ce93058e1a0d72cc309f75d66e509b2d32825355d2",
@@ -61,8 +61,8 @@ export const PACKS = Object.freeze({
   "size": 2066805
  },
  "kokoro-en-us": {
-  "sha256": "05a70e6f2314c04fcfc7b0a50387025a4919436551cb69a6074417df0641aa76",
-  "size": 1914413
+  "sha256": "93a827f99dc76f70a5f824c2639f6440f53aa636e21c595f6e66595dec98c21b",
+  "size": 284860
  },
  "nb": {
   "sha256": "ae2b27494d29c31042a0d12d9120e216753942b30bb9534b40cfaa5c192c788f",
