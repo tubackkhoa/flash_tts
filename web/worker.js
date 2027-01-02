@@ -28,10 +28,14 @@ async function useModel(dir) {
   };
 }
 
+// A tiny module with one f32x4.relaxed_madd: valid only where the browser has relaxed SIMD, which the faster engine needs.
+const RELAXED = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 19, 1, 17, 0,
+  65, 0, 253, 15, 65, 0, 253, 15, 65, 0, 253, 15, 253, 133, 2, 11]));
+
 async function boot(dir) {
-  const wasm = bytes("./vendor/engine/flash_engine.wasm"), model = loadModel(dir);
+  const file = `./vendor/engine/flash_engine${RELAXED ? "_fma" : ""}`, wasm = bytes(`${file}.wasm`), model = loadModel(dir);
   const [{ default: create }, { ChotuWasm }, , v] = await Promise.all([
-    import("./vendor/engine/flash_engine.mjs"),
+    import(`${file}.mjs`),
     import("./vendor/engine/chotu_wasm.js"),
     g2p.then((m) => m.loadG2p()),
     fetch(new URL("./model/vocab.json", import.meta.url)).then((r) => r.json()),

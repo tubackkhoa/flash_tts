@@ -34,6 +34,12 @@
 #if defined(__wasm_simd128__) && !CTTS_AVX2
 #include <wasm_simd128.h>
 #define CTTS_WASM_SIMD 1
+// a * b + c. Relaxed SIMD does it in one instruction; browsers without it (Safari) get the other build.
+#if defined(__wasm_relaxed_simd__)
+#define VMADD(a, b, c) wasm_f32x4_relaxed_madd(a, b, c)
+#else
+#define VMADD(a, b, c) wasm_f32x4_add(c, wasm_f32x4_mul(a, b))
+#endif
 #else
 #define CTTS_WASM_SIMD 0
 #endif
@@ -452,13 +458,13 @@ inline float dot_f32(const float* a, const float* b, int n) {
     v128_t acc2 = wasm_f32x4_splat(0.0f), acc3 = wasm_f32x4_splat(0.0f);
     int i = 0;
     for (; i + 16 <= n; i += 16) {
-        acc0 = wasm_f32x4_add(acc0, wasm_f32x4_mul(wasm_v128_load(a + i), wasm_v128_load(b + i)));
-        acc1 = wasm_f32x4_add(acc1, wasm_f32x4_mul(wasm_v128_load(a + i + 4), wasm_v128_load(b + i + 4)));
-        acc2 = wasm_f32x4_add(acc2, wasm_f32x4_mul(wasm_v128_load(a + i + 8), wasm_v128_load(b + i + 8)));
-        acc3 = wasm_f32x4_add(acc3, wasm_f32x4_mul(wasm_v128_load(a + i + 12), wasm_v128_load(b + i + 12)));
+        acc0 = VMADD(wasm_v128_load(a + i), wasm_v128_load(b + i), acc0);
+        acc1 = VMADD(wasm_v128_load(a + i + 4), wasm_v128_load(b + i + 4), acc1);
+        acc2 = VMADD(wasm_v128_load(a + i + 8), wasm_v128_load(b + i + 8), acc2);
+        acc3 = VMADD(wasm_v128_load(a + i + 12), wasm_v128_load(b + i + 12), acc3);
     }
     for (; i + 4 <= n; i += 4) {
-        acc0 = wasm_f32x4_add(acc0, wasm_f32x4_mul(wasm_v128_load(a + i), wasm_v128_load(b + i)));
+        acc0 = VMADD(wasm_v128_load(a + i), wasm_v128_load(b + i), acc0);
     }
     float sum = hsum128(wasm_f32x4_add(wasm_f32x4_add(acc0, acc1), wasm_f32x4_add(acc2, acc3)));
     for (; i < n; ++i) sum += a[i] * b[i];
@@ -670,22 +676,22 @@ inline void linear_f32(const float* x, int T, int in_dim,
                     v128_t vw1 = wasm_v128_load(w1 + k);
                     v128_t vw2 = wasm_v128_load(w2 + k);
                     v128_t vw3 = wasm_v128_load(w3 + k);
-                    a00 = wasm_f32x4_add(a00, wasm_f32x4_mul(vx0, vw0));
-                    a01 = wasm_f32x4_add(a01, wasm_f32x4_mul(vx0, vw1));
-                    a02 = wasm_f32x4_add(a02, wasm_f32x4_mul(vx0, vw2));
-                    a03 = wasm_f32x4_add(a03, wasm_f32x4_mul(vx0, vw3));
-                    a10 = wasm_f32x4_add(a10, wasm_f32x4_mul(vx1, vw0));
-                    a11 = wasm_f32x4_add(a11, wasm_f32x4_mul(vx1, vw1));
-                    a12 = wasm_f32x4_add(a12, wasm_f32x4_mul(vx1, vw2));
-                    a13 = wasm_f32x4_add(a13, wasm_f32x4_mul(vx1, vw3));
-                    a20 = wasm_f32x4_add(a20, wasm_f32x4_mul(vx2, vw0));
-                    a21 = wasm_f32x4_add(a21, wasm_f32x4_mul(vx2, vw1));
-                    a22 = wasm_f32x4_add(a22, wasm_f32x4_mul(vx2, vw2));
-                    a23 = wasm_f32x4_add(a23, wasm_f32x4_mul(vx2, vw3));
-                    a30 = wasm_f32x4_add(a30, wasm_f32x4_mul(vx3, vw0));
-                    a31 = wasm_f32x4_add(a31, wasm_f32x4_mul(vx3, vw1));
-                    a32 = wasm_f32x4_add(a32, wasm_f32x4_mul(vx3, vw2));
-                    a33 = wasm_f32x4_add(a33, wasm_f32x4_mul(vx3, vw3));
+                    a00 = VMADD(vx0, vw0, a00);
+                    a01 = VMADD(vx0, vw1, a01);
+                    a02 = VMADD(vx0, vw2, a02);
+                    a03 = VMADD(vx0, vw3, a03);
+                    a10 = VMADD(vx1, vw0, a10);
+                    a11 = VMADD(vx1, vw1, a11);
+                    a12 = VMADD(vx1, vw2, a12);
+                    a13 = VMADD(vx1, vw3, a13);
+                    a20 = VMADD(vx2, vw0, a20);
+                    a21 = VMADD(vx2, vw1, a21);
+                    a22 = VMADD(vx2, vw2, a22);
+                    a23 = VMADD(vx2, vw3, a23);
+                    a30 = VMADD(vx3, vw0, a30);
+                    a31 = VMADD(vx3, vw1, a31);
+                    a32 = VMADD(vx3, vw2, a32);
+                    a33 = VMADD(vx3, vw3, a33);
                 }
                 float b0 = b ? b[o + 0] : 0.0f, b1 = b ? b[o + 1] : 0.0f;
                 float b2 = b ? b[o + 2] : 0.0f, b3 = b ? b[o + 3] : 0.0f;
@@ -737,6 +743,67 @@ inline void linear_f32(const float* x, int T, int in_dim,
 #endif
 }
 
+#if CTTS_WASM_SIMD
+// scores[i] = (q . keys[i]) * scale, four keys at a time; returns the largest
+inline float attn_scores(const float* q, const float* const* keys, int n, int dim, float scale, float* scores) {
+    float max_s = -1e30f;
+    const v128_t zero = wasm_f32x4_splat(0.0f), vs = wasm_f32x4_splat(scale);
+    v128_t vm = wasm_f32x4_splat(max_s);
+    int i = 0;
+    for (; (dim & 3) == 0 && i + 4 <= n; i += 4) {
+        const float *k0 = keys[i], *k1 = keys[i + 1], *k2 = keys[i + 2], *k3 = keys[i + 3];
+        v128_t a0 = zero, a1 = zero, a2 = zero, a3 = zero;
+        for (int d = 0; d < dim; d += 4) {
+            v128_t vq = wasm_v128_load(q + d);
+            a0 = VMADD(vq, wasm_v128_load(k0 + d), a0);
+            a1 = VMADD(vq, wasm_v128_load(k1 + d), a1);
+            a2 = VMADD(vq, wasm_v128_load(k2 + d), a2);
+            a3 = VMADD(vq, wasm_v128_load(k3 + d), a3);
+        }
+        v128_t l01 = wasm_i32x4_shuffle(a0, a1, 0, 4, 1, 5), h01 = wasm_i32x4_shuffle(a0, a1, 2, 6, 3, 7);
+        v128_t l23 = wasm_i32x4_shuffle(a2, a3, 0, 4, 1, 5), h23 = wasm_i32x4_shuffle(a2, a3, 2, 6, 3, 7);
+        v128_t p = wasm_f32x4_add(l01, h01), r = wasm_f32x4_add(l23, h23);
+        v128_t sum = wasm_f32x4_mul(vs, wasm_f32x4_add(wasm_i64x2_shuffle(p, r, 0, 2), wasm_i64x2_shuffle(p, r, 1, 3)));
+        wasm_v128_store(scores + i, sum);
+        vm = wasm_f32x4_pmax(vm, sum);
+    }
+    float m[4];
+    wasm_v128_store(m, vm);
+    for (float x : m) max_s = std::max(max_s, x);
+    for (; i < n; ++i) { scores[i] = dot_f32(q, keys[i], dim) * scale; max_s = std::max(max_s, scores[i]); }
+    return max_s;
+}
+// y = sum of scores[i] * inv * values[i]; a strip of y stays in registers over all values
+inline void attn_sum(float* y, const float* const* values, const float* scores, float inv, int n, int dim) {
+    const v128_t zero = wasm_f32x4_splat(0.0f), vi = wasm_f32x4_splat(inv);
+    int d = 0;
+    for (; d + 16 <= dim; d += 16) {
+        v128_t a0 = zero, a1 = zero, a2 = zero, a3 = zero;
+        for (int i = 0; i < n; ++i) {
+            const float* v = values[i] + d;
+            v128_t w = wasm_v128_load32_splat(scores + i);
+            a0 = VMADD(w, wasm_v128_load(v), a0);
+            a1 = VMADD(w, wasm_v128_load(v + 4), a1);
+            a2 = VMADD(w, wasm_v128_load(v + 8), a2);
+            a3 = VMADD(w, wasm_v128_load(v + 12), a3);
+        }
+        wasm_v128_store(y + d, wasm_f32x4_mul(a0, vi)); wasm_v128_store(y + d + 4, wasm_f32x4_mul(a1, vi));
+        wasm_v128_store(y + d + 8, wasm_f32x4_mul(a2, vi)); wasm_v128_store(y + d + 12, wasm_f32x4_mul(a3, vi));
+    }
+    for (; d < dim; ++d) { float a = 0.0f; for (int i = 0; i < n; ++i) a += scores[i] * values[i][d]; y[d] = a * inv; }
+}
+#else
+inline float attn_scores(const float* q, const float* const* keys, int n, int dim, float scale, float* scores) {
+    float max_s = -1e30f;
+    for (int i = 0; i < n; ++i) { scores[i] = dot_f32(q, keys[i], dim) * scale; max_s = std::max(max_s, scores[i]); }
+    return max_s;
+}
+inline void attn_sum(float* y, const float* const* values, const float* scores, float inv, int n, int dim) {
+    std::fill(y, y + dim, 0.0f);
+    for (int i = 0; i < n; ++i) axpy_row(y, values[i], scores[i] * inv, dim);
+}
+#endif
+
 // Zero-alloc reusable horizontal sum for __m256i (8 x int32 -> int32)
 #if CTTS_AVX2
 inline int32_t hsum256_i32(__m256i v) {
@@ -755,8 +822,8 @@ inline int32_t hsum256_i32(__m256i v) {
 inline void linear_tensor_slice(const float* x, int T, int in_dim,
                                 const Tensor& W, const float* b, int out_dim,
                                 float* y) {
-#if !CTTS_AVX2 && !defined(__wasm_relaxed_simd__)
-    // Dequantized at load. The int8 kernel below pays off with AVX2 or relaxed SIMD; plain Wasm SIMD is faster in fp32.
+#if !CTTS_AVX2
+    // Dequantized at load. The int8 kernel below pays off with AVX2; Wasm SIMD, also relaxed, is faster in fp32.
     if (W.dtype == 1 && !W.data.empty()) {
         linear_f32(x, T, in_dim, W.data.data(), b, out_dim, y);
         return;
@@ -816,97 +883,6 @@ inline void linear_tensor_slice(const float* x, int T, int in_dim,
 #endif
             for (int k = in_dim; k < pad_k; ++k) dst[k] = 128;
         }
-
-#if CTTS_WASM_SIMD
-        // Wasm int8 GEMM: same identity as the AVX2 maddubs path, via
-        // widening u8/i8 to i16x8 + i32x4 dot (16 MACs per dot).
-        {
-            auto dot16 = [](const uint8_t* xp, const int8_t* wp, v128_t acc) -> v128_t {
-                v128_t xv = wasm_v128_load(xp);
-                v128_t wv = wasm_v128_load(wp);
-                v128_t lo = wasm_i32x4_dot_i16x8(wasm_u16x8_extend_low_u8x16(xv), wasm_i16x8_extend_low_i8x16(wv));
-                v128_t hi = wasm_i32x4_dot_i16x8(wasm_u16x8_extend_high_u8x16(xv), wasm_i16x8_extend_high_i8x16(wv));
-                return wasm_i32x4_add(acc, wasm_i32x4_add(lo, hi));
-            };
-            auto hsum_i32 = [](v128_t v) {
-                int32_t s[4];
-                wasm_v128_store(s, v);
-                return (s[0] + s[1]) + (s[2] + s[3]);
-            };
-            const int w_stride = static_cast<int>(W.pad_cols);
-            const int O_BLK = 16;
-            const v128_t izero = wasm_i32x4_splat(0);
-            for (int ob = 0; ob < out_dim; ob += O_BLK) {
-                int o_end = std::min(out_dim, ob + O_BLK);
-                int t = 0;
-                for (; t + 4 <= T; t += 4) {
-                    const uint8_t* x0 = x_u8.data() + (t + 0) * pad_k;
-                    const uint8_t* x1 = x_u8.data() + (t + 1) * pad_k;
-                    const uint8_t* x2 = x_u8.data() + (t + 2) * pad_k;
-                    const uint8_t* x3 = x_u8.data() + (t + 3) * pad_k;
-                    float s0 = x_sc[t + 0], s1 = x_sc[t + 1], s2 = x_sc[t + 2], s3 = x_sc[t + 3];
-                    float* y0 = y + (t + 0) * out_dim;
-                    float* y1 = y + (t + 1) * out_dim;
-                    float* y2 = y + (t + 2) * out_dim;
-                    float* y3 = y + (t + 3) * out_dim;
-                    int o = ob;
-                    for (; o + 2 <= o_end; o += 2) {
-                        const int8_t* w0 = W.qdata.data() + (o + 0) * w_stride;
-                        const int8_t* w1 = W.qdata.data() + (o + 1) * w_stride;
-                        v128_t a00 = izero, a01 = izero, a10 = izero, a11 = izero;
-                        v128_t a20 = izero, a21 = izero, a30 = izero, a31 = izero;
-                        for (int k = 0; k < pad_k; k += 16) {
-                            a00 = dot16(x0 + k, w0 + k, a00);
-                            a01 = dot16(x0 + k, w1 + k, a01);
-                            a10 = dot16(x1 + k, w0 + k, a10);
-                            a11 = dot16(x1 + k, w1 + k, a11);
-                            a20 = dot16(x2 + k, w0 + k, a20);
-                            a21 = dot16(x2 + k, w1 + k, a21);
-                            a30 = dot16(x3 + k, w0 + k, a30);
-                            a31 = dot16(x3 + k, w1 + k, a31);
-                        }
-                        float ws0 = W.qscales[o + 0], ws1 = W.qscales[o + 1];
-                        float b0 = b ? b[o + 0] : 0.0f, b1 = b ? b[o + 1] : 0.0f;
-                        y0[o + 0] = b0 + (hsum_i32(a00) - W.qrow_sum[o + 0]) * s0 * ws0;
-                        y0[o + 1] = b1 + (hsum_i32(a01) - W.qrow_sum[o + 1]) * s0 * ws1;
-                        y1[o + 0] = b0 + (hsum_i32(a10) - W.qrow_sum[o + 0]) * s1 * ws0;
-                        y1[o + 1] = b1 + (hsum_i32(a11) - W.qrow_sum[o + 1]) * s1 * ws1;
-                        y2[o + 0] = b0 + (hsum_i32(a20) - W.qrow_sum[o + 0]) * s2 * ws0;
-                        y2[o + 1] = b1 + (hsum_i32(a21) - W.qrow_sum[o + 1]) * s2 * ws1;
-                        y3[o + 0] = b0 + (hsum_i32(a30) - W.qrow_sum[o + 0]) * s3 * ws0;
-                        y3[o + 1] = b1 + (hsum_i32(a31) - W.qrow_sum[o + 1]) * s3 * ws1;
-                    }
-                    for (; o < o_end; ++o) {
-                        const int8_t* wo = W.qdata.data() + o * w_stride;
-                        v128_t a0 = izero, a1 = izero, a2 = izero, a3 = izero;
-                        for (int k = 0; k < pad_k; k += 16) {
-                            a0 = dot16(x0 + k, wo + k, a0);
-                            a1 = dot16(x1 + k, wo + k, a1);
-                            a2 = dot16(x2 + k, wo + k, a2);
-                            a3 = dot16(x3 + k, wo + k, a3);
-                        }
-                        float ws = W.qscales[o], bv = b ? b[o] : 0.0f;
-                        y0[o] = bv + (hsum_i32(a0) - W.qrow_sum[o]) * s0 * ws;
-                        y1[o] = bv + (hsum_i32(a1) - W.qrow_sum[o]) * s1 * ws;
-                        y2[o] = bv + (hsum_i32(a2) - W.qrow_sum[o]) * s2 * ws;
-                        y3[o] = bv + (hsum_i32(a3) - W.qrow_sum[o]) * s3 * ws;
-                    }
-                }
-                for (; t < T; ++t) {
-                    const uint8_t* xt = x_u8.data() + t * pad_k;
-                    float ts = x_sc[t];
-                    float* yt = y + t * out_dim;
-                    for (int o = ob; o < o_end; ++o) {
-                        const int8_t* wo = W.qdata.data() + o * w_stride;
-                        v128_t acc = izero;
-                        for (int k = 0; k < pad_k; k += 16) acc = dot16(xt + k, wo + k, acc);
-                        yt[o] = (b ? b[o] : 0.0f) + (hsum_i32(acc) - W.qrow_sum[o]) * ts * W.qscales[o];
-                    }
-                }
-            }
-            return;
-        }
-#endif
 
 #if CTTS_AVX2 && (defined(__x86_64__) || defined(_M_X64))
         // W.qdata is [out_dim, pad_k] zero-padded to 32-byte rows; x_u8 is padded with 128.
@@ -1211,16 +1187,17 @@ struct FFT512 {
         }
     }
 
+    template <int N, int STAGES>
     void transform(float* re, float* im, bool inverse) const {
         for (int i = 0; i < N; ++i) {
-            int j = bitrev[i];
+            int j = bitrev[i] >> (9 - STAGES);
             if (i < j) {
                 std::swap(re[i], re[j]);
                 std::swap(im[i], im[j]);
             }
         }
         float sign = inverse ? -1.0f : 1.0f;
-        for (int stage = 0; stage < 9; ++stage) {
+        for (int stage = 0; stage < STAGES; ++stage) {
             int half = 1 << stage;
             int step = half << 1;
             for (int base = 0; base < N; base += step) {
@@ -1247,19 +1224,37 @@ struct FFT512 {
         }
     }
 
+    // Real data: even samples as the real part and odd ones as the imaginary part of a transform of half the size.
     void rfft(const float* x, float* out_re, float* out_im) const {
-        float re[N], im[N];
-        for (int i = 0; i < N; ++i) { re[i] = x[i]; im[i] = 0.0f; }
-        transform(re, im, false);
-        for (int k = 0; k < N_BINS; ++k) { out_re[k] = re[k]; out_im[k] = im[k]; }
+        constexpr int H = N / 2;
+        float re[H], im[H];
+        for (int i = 0; i < H; ++i) { re[i] = x[2 * i]; im[i] = x[2 * i + 1]; }
+        transform<H, 8>(re, im, false);
+        out_re[0] = re[0] + im[0]; out_im[0] = 0.0f;
+        out_re[H] = re[0] - im[0]; out_im[H] = 0.0f;
+        for (int k = 1; k < H; ++k) {
+            float ar = 0.5f * (re[k] + re[H - k]), ai = 0.5f * (im[k] - im[H - k]);
+            float br = 0.5f * (im[k] + im[H - k]), bi = 0.5f * (re[H - k] - re[k]);
+            float c = cos_fwd[8][k], d = sin_fwd[8][k];
+            out_re[k] = ar + c * br - d * bi;
+            out_im[k] = ai + c * bi + d * br;
+        }
     }
 
     void irfft(const float* in_re, const float* in_im, float* out_x) const {
-        float re[N], im[N];
-        for (int k = 0; k < N_BINS; ++k) { re[k] = in_re[k]; im[k] = in_im[k]; }
-        for (int k = 1; k < N_BINS - 1; ++k) { re[N - k] = in_re[k]; im[N - k] = -in_im[k]; }
-        transform(re, im, true);
-        for (int i = 0; i < N; ++i) out_x[i] = re[i];
+        constexpr int H = N / 2;
+        float re[H], im[H];
+        re[0] = 0.5f * (in_re[0] + in_re[H]); im[0] = 0.5f * (in_re[0] - in_re[H]);
+        for (int k = 1; k < H; ++k) {
+            float ar = 0.5f * (in_re[k] + in_re[H - k]), ai = 0.5f * (in_im[k] - in_im[H - k]);
+            float tr = 0.5f * (in_re[k] - in_re[H - k]), ti = 0.5f * (in_im[k] + in_im[H - k]);
+            float c = cos_fwd[8][k], d = -sin_fwd[8][k];
+            float br = c * tr - d * ti, bi = c * ti + d * tr;
+            re[k] = ar - bi;
+            im[k] = ai + br;
+        }
+        transform<H, 8>(re, im, true);
+        for (int i = 0; i < H; ++i) { out_x[2 * i] = re[i]; out_x[2 * i + 1] = im[i]; }
     }
 };
 
@@ -1738,7 +1733,9 @@ void Engine::run_block(const std::string& prefix,
         float* z_ptr = z_buf.data();
         auto attn_range = [&](int t0, int t1) {
             static thread_local std::vector<float> t_scores, t_attn_y;
+            static thread_local std::vector<const float*> t_keys, t_values;
             t_scores.resize(sinks + window + lookahead);
+            t_keys.resize(t_scores.size()); t_values.resize(t_scores.size());
             t_attn_y.resize(hd);
             for (int t = t0; t < t1; ++t) {
                 int k0 = std::max(0, t - window + 1);
@@ -1748,27 +1745,14 @@ void Engine::run_block(const std::string& prefix,
                     const float* qt = q_ptr + (t * heads + h) * hd;
                     const float* skh = sink_k + (li * heads + h) * sinks * hd;
                     const float* svh = sink_v + (li * heads + h) * sinks * hd;
-                    float max_s = -1e30f;
-                    for (int s = 0; s < sinks; ++s) {
-                        float sc = dot_f32(qt, skh + s * hd, hd) * scale;
-                        t_scores[s] = sc;
-                        if (sc > max_s) max_s = sc;
-                    }
+                    for (int s = 0; s < sinks; ++s) { t_keys[s] = skh + s * hd; t_values[s] = svh + s * hd; }
                     for (int kp = k0; kp < k1; ++kp) {
-                        float sc = dot_f32(qt, k_ptr + (kp * heads + h) * hd, hd) * scale;
-                        t_scores[sinks + (kp - k0)] = sc;
-                        if (sc > max_s) max_s = sc;
+                        t_keys[sinks + kp - k0] = k_ptr + (kp * heads + h) * hd;
+                        t_values[sinks + kp - k0] = v_ptr + (kp * heads + h) * hd;
                     }
+                    float max_s = attn_scores(qt, t_keys.data(), n_keys, hd, scale, t_scores.data());
                     float sum_e = softmax_exp(t_scores.data(), n_keys, max_s);
-                    float inv_e = 1.0f / sum_e;
-                    std::fill(t_attn_y.begin(), t_attn_y.end(), 0.0f);
-                    for (int s = 0; s < sinks; ++s) {
-                        axpy_row(t_attn_y.data(), svh + s * hd, t_scores[s] * inv_e, hd);
-                    }
-                    for (int kp = k0; kp < k1; ++kp) {
-                        axpy_row(t_attn_y.data(), v_ptr + (kp * heads + h) * hd,
-                                 t_scores[sinks + (kp - k0)] * inv_e, hd);
-                    }
+                    attn_sum(t_attn_y.data(), t_values.data(), t_scores.data(), 1.0f / sum_e, n_keys, hd);
                     const float* vt = v_ptr + (t * heads + h) * hd;
                     float vv = dot_f32(vt, vt, hd);
                     float yv = dot_f32(t_attn_y.data(), vt, hd);
@@ -1844,6 +1828,8 @@ void Engine::run_block_step(const std::string& prefix,
     qkv.resize(chunk_len * 3 * dim); q.resize(chunk_len * dim); k.resize(chunk_len * dim); v.resize(chunk_len * dim);
     z_buf.resize(chunk_len * dim); proj_buf.resize(chunk_len * dim);
     gu.resize(chunk_len * 2 * ff); ffn_act.resize(chunk_len * ff);
+    static thread_local std::vector<const float*> keys, values;
+    keys.resize(sinks + kv.count + chunk_len); values.resize(sinks + kv.count + chunk_len);
     scores.resize(sinks + kv.count + chunk_len);
     attn_y.resize(hd);
 
@@ -1895,39 +1881,16 @@ void Engine::run_block_step(const std::string& prefix,
                 const float* qt = q.data() + (t * heads + h) * hd;
                 const float* skh = sink_k + (li * heads + h) * sinks * hd;
                 const float* svh = sink_v + (li * heads + h) * sinks * hd;
-                float max_s = -1e30f;
-                int si = 0;
-                for (int s = 0; s < sinks; ++s, ++si) {
-                    float sc = dot_f32(qt, skh + s * hd, hd) * scale;
-                    scores[si] = sc;
-                    if (sc > max_s) max_s = sc;
-                }
-                for (int ci = c0; ci < c1; ++ci, ++si) {
+                int n_keys = 0;
+                for (int s = 0; s < sinks; ++s, ++n_keys) { keys[n_keys] = skh + s * hd; values[n_keys] = svh + s * hd; }
+                for (int ci = c0; ci < c1; ++ci, ++n_keys) {
                     int slot = (wp - cached + ci + window * 2) % window;
-                    float sc = dot_f32(qt, kc_base + slot * dim + h * hd, hd) * scale;
-                    scores[si] = sc;
-                    if (sc > max_s) max_s = sc;
+                    keys[n_keys] = kc_base + slot * dim + h * hd; values[n_keys] = vc_base + slot * dim + h * hd;
                 }
-                for (int ki = k0; ki < k1; ++ki, ++si) {
-                    float sc = dot_f32(qt, k.data() + (ki * heads + h) * hd, hd) * scale;
-                    scores[si] = sc;
-                    if (sc > max_s) max_s = sc;
-                }
-                int n_keys = si;
+                for (int ki = k0; ki < k1; ++ki, ++n_keys) { keys[n_keys] = k.data() + (ki * heads + h) * hd; values[n_keys] = v.data() + (ki * heads + h) * hd; }
+                float max_s = attn_scores(qt, keys.data(), n_keys, hd, scale, scores.data());
                 float sum_e = softmax_exp(scores.data(), n_keys, max_s);
-                float inv_e = 1.0f / sum_e;
-                std::fill(attn_y.begin(), attn_y.end(), 0.0f);
-                si = 0;
-                for (int s = 0; s < sinks; ++s, ++si) {
-                    axpy_row(attn_y.data(), svh + s * hd, scores[si] * inv_e, hd);
-                }
-                for (int ci = c0; ci < c1; ++ci, ++si) {
-                    int slot = (wp - cached + ci + window * 2) % window;
-                    axpy_row(attn_y.data(), vc_base + slot * dim + h * hd, scores[si] * inv_e, hd);
-                }
-                for (int ki = k0; ki < k1; ++ki, ++si) {
-                    axpy_row(attn_y.data(), v.data() + (ki * heads + h) * hd, scores[si] * inv_e, hd);
-                }
+                attn_sum(attn_y.data(), values.data(), scores.data(), 1.0f / sum_e, n_keys, hd);
                 const float* vt = v.data() + (t * heads + h) * hd;
                 float vv = dot_f32(vt, vt, hd);
                 float yv = dot_f32(attn_y.data(), vt, hd);
@@ -2277,9 +2240,55 @@ void Engine::run_vocoder_frames(const float* voc_in,
                 }
             }
         };
-        pulse(0, static_cast<int>(MID));
-        if (smooth) turn(omega + bend_out * 0.5, bend_out);
-        pulse(static_cast<int>(MID), WIN_OUT);
+#if CTTS_WASM_SIMD
+        if (smooth) {
+            // Four stretches of 128 samples side by side, each starting from its exact phase.
+            constexpr int LANES = 4, LEN = WIN_OUT / LANES;
+            alignas(16) double s0[12][LANES];  // cos and sin of phase, step and bend, for the 1st and the k_nyq-th harmonic
+            const double half0 = omega + bend_in * (0.5 - MID), half1 = omega + bend_out * 0.5, M = WIN_OUT / 2;
+            const double mid = p_start + M * half0 + bend_in * (M * (M - 1) / 2);
+            for (int l = 0; l < LANES; ++l) {
+                const bool late = l >= LANES / 2;
+                const double n0 = (l % (LANES / 2)) * LEN, acc = late ? bend_out : bend_in, st0 = late ? half1 : half0;
+                const double ph = (late ? mid : p_start) + n0 * st0 + acc * (n0 * (n0 - 1) / 2), w = st0 + acc * n0;
+                const double a[3] = {ph, w, acc};
+                for (int j = 0; j < 3; ++j) {
+                    s0[4 * j][l] = std::cos(a[j]); s0[4 * j + 1][l] = std::sin(a[j]);
+                    s0[4 * j + 2][l] = std::cos(k_nyq * a[j]); s0[4 * j + 3][l] = std::sin(k_nyq * a[j]);
+                }
+            }
+            const v128_t vr = wasm_f64x2_splat(r), vr2 = wasm_f64x2_splat(r2), vrkr = wasm_f64x2_splat(rkr), vrkr2 = wasm_f64x2_splat(rkr2);
+            const v128_t v2r = wasm_f64x2_splat(2.0 * r), vd1 = wasm_f64x2_splat(1.0 + r2), vsc = wasm_f64x2_splat(scale_v);
+            struct S { v128_t cr, ci, kr, ki, wr, wi, wkr, wki, ar, ai, akr, aki; } q[2];
+            for (int p = 0; p < 2; ++p) { v128_t* f = &q[p].cr; for (int j = 0; j < 12; ++j) f[j] = wasm_v128_load(&s0[j][2 * p]); }
+            auto mulc = [](v128_t& a, v128_t& b, v128_t c, v128_t d) {
+                v128_t na = wasm_f64x2_sub(wasm_f64x2_mul(a, c), wasm_f64x2_mul(b, d));
+                b = wasm_f64x2_add(wasm_f64x2_mul(a, d), wasm_f64x2_mul(b, c));
+                a = na;
+            };
+            auto one = [&](S& z) __attribute__((always_inline)) {
+                v128_t ck1 = wasm_f64x2_sub(wasm_f64x2_mul(z.kr, z.cr), wasm_f64x2_mul(z.ki, z.ci));
+                v128_t num = wasm_f64x2_add(wasm_f64x2_sub(wasm_f64x2_sub(wasm_f64x2_mul(vr, z.cr), vr2), wasm_f64x2_mul(vrkr, ck1)), wasm_f64x2_mul(vrkr2, z.kr));
+                v128_t o = wasm_f64x2_mul(wasm_f64x2_div(num, wasm_f64x2_sub(vd1, wasm_f64x2_mul(v2r, z.cr))), vsc);
+                mulc(z.cr, z.ci, z.wr, z.wi); mulc(z.kr, z.ki, z.wkr, z.wki);
+                mulc(z.wr, z.wi, z.ar, z.ai); mulc(z.wkr, z.wki, z.akr, z.aki);
+                return o;
+            };
+            S z0 = q[0], z1 = q[1];
+            for (int n = 0; n < LEN; ++n) {
+                v128_t a = one(z0), b = one(z1);
+                h_frame[n] = static_cast<float>(wasm_f64x2_extract_lane(a, 0)) * w_sqrt_[n];
+                h_frame[n + LEN] = static_cast<float>(wasm_f64x2_extract_lane(a, 1)) * w_sqrt_[n + LEN];
+                h_frame[n + 2 * LEN] = static_cast<float>(wasm_f64x2_extract_lane(b, 0)) * w_sqrt_[n + 2 * LEN];
+                h_frame[n + 3 * LEN] = static_cast<float>(wasm_f64x2_extract_lane(b, 1)) * w_sqrt_[n + 3 * LEN];
+            }
+        } else
+#endif
+        {
+            pulse(0, static_cast<int>(MID));
+            if (smooth) turn(omega + bend_out * 0.5, bend_out);
+            pulse(static_cast<int>(MID), WIN_OUT);
+        }
         double tg1 = g_acc ? now_ms() : 0.0;
         if (g_acc) *g_acc += tg1 - tg0;
 

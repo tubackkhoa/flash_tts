@@ -71,3 +71,6 @@ Measures are on the 30 `dev` lines unless noted. Newest last.
 - 2027-01-01, page downloads, gzipped: phonemizer 347 to 264 KB (`opt-level = "z"`, two rare name lists out; same phonemes on all compared lines), English word lists 2.2 to 0.5 MB,
   and British English (0.6 MB) no longer fetched: the package asked for it because Vietnamese uses Latin letters.
 - 2027-01-01, iPhone: Web Audio is silent when the ring switch is off. Set `navigator.audioSession.type = "playback"` before playing ("play-and-record" when the page also listens).
+- 2027-01-02, web engine: the last scalar loops in SIMD (attention four keys at a time, glottal pulse as four stretches side by side, FFT of real data at half size) give 1.1 times the speed;
+  fused multiply-add (relaxed SIMD) on top gives 1.4 times (4-bit 192 to 267, 8-bit 111 to 155 times real time in Node on the Mac). Same sound (over 75 dB on single sentences).
+  Safari has no relaxed SIMD, so the page picks one of two engine files. The int8 kernel was also slower than fp32 with relaxed SIMD on the 8-bit model, and is gone from the Wasm build.

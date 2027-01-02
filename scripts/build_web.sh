@@ -7,13 +7,13 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 EXPORT="${1:?export directory}"; SITE="${SITE:-out/web}"; OUT=$SITE/new; NPM=out/web_npm; UCC=1.2.2
-[ -f out/engine_web/flash_engine.wasm ] || { echo "run scripts/build_engine_web.sh first" >&2; exit 1; }
+[ -f out/engine_web/flash_engine_fma.wasm ] || { echo "run scripts/build_engine_web.sh first" >&2; exit 1; }
 if [ ! -d $NPM/node_modules/uccharan ]; then
   mkdir -p $NPM && (cd $NPM && npm init -y >/dev/null && npm install --silent --ignore-scripts uccharan@$UCC)
 fi
 rm -rf $SITE; mkdir -p $OUT/model $OUT/vendor/engine $OUT/vendor/uccharan/{dist,data}
 cp web/*.js $OUT/
-cp out/engine_web/{flash_engine.mjs,flash_engine.wasm,chotu_wasm.js} $OUT/vendor/engine/
+cp out/engine_web/{flash_engine{,_fma}.{mjs,wasm},chotu_wasm.js} $OUT/vendor/engine/
 U=$NPM/node_modules/uccharan
 cp $U/{index.js,packs.js,LICENSE,NOTICE} $OUT/vendor/uccharan/
 # Vietnamese text has Latin letters, so the package fetches British English (0.6 MB) for it; the page reads English words itself.
